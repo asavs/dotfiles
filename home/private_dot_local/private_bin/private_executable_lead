@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Open or focus a project lead in the current Tern desktop."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+
+
+class LeadError(Exception):
+    pass
+
+
+def executable(home, name):
+    local = home / '.local/bin' / name
+    if local.is_file() and os.access(local, os.X_OK):
+        return local
+    found = shutil.which(name)
+    return Path(found) if found else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('project')
+    parser.add_argument('--focus', action='store_true', help='switch to the conversation')
+    args = parser.parse_args()
+    slug = args.project
+    if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', slug):
+        parser.error('use the shared checkout name')
+
+    home = Path.home()
+    projects = home / 'Projects'
+    requested = projects / slug
+    if requested.is_symlink():
+        parser.error(f'no shared checkout at {requested}')
+    try:
+        projects_root = projects.resolve(strict=True)
+        root = requested.resolve(strict=True)
+    except (OSError, RuntimeError):
+        parser.error(f'no shared checkout at {requested}')
+    metadata = root / '.git'
+    if (root.parent != projects_root or root.name != slug or metadata.is_symlink()
+            or not (metadata.is_dir() or metadata.is_file())):
+        parser.error(f'no shared checkout at {requested}')
+
+    # Discover the checkout on disk, not the caller's Git environment.
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    try:
+        top = subprocess.run(['git', '-C', root, 'rev-parse', '--show-toplevel'],
+                             env=env, capture_output=True)
+    except OSError as exc:
+        raise LeadError(f'cannot run git: {exc}') from exc
+    if top.returncode or top.stdout != os.fsencode(root) + b'\n':
+        parser.error(f'no shared checkout at {requested}')
+
+    tern_path = executable(home, 'tern')
+    if tern_path is None:
+        raise LeadError('tern executable not found')
+    runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
+    os.environ.setdefault('TERN_DAEMON_SOCKET', str(runtime / 'tern/daemon.sock'))
+
+    def tern(*argv):
+        try:
+            result = subprocess.run([str(tern_path), *argv], text=True,
+                                    capture_output=True, check=False)
+        except OSError as exc:
+            raise LeadError(f'cannot run {tern_path}: {exc}') from exc
+        if result.returncode:
+            detail = result.stderr.strip() or result.stdout.strip() or f'exit {result.returncode}'
+            raise LeadError(f'tern {argv[0]} failed: {detail}')
+        return result.stdout
+
+    def inspect_state():
+        try:
+            state = json.loads(tern('inspect', '--json'))
+        except json.JSONDecodeError as exc:
+            raise LeadError('tern inspect returned invalid JSON') from exc
+        if not isinstance(state, dict):
+            raise LeadError('tern inspect returned invalid state')
+        return state
+
+    def pane_matches(pane, sid):
+        path = pane.get('omp_session_file')
+        if isinstance(path, str) and path:
+            return Path(path).name.endswith(f'_{sid}.jsonl')
+        if path not in (None, ''):
+            return False
+        pane_args = pane.get('args')
+        if not isinstance(pane_args, list):
+            return False
+        tokens = [token for token in pane_args if isinstance(token, str)]
+        return any(
+            (token == '--session-id' and i + 1 < len(tokens) and tokens[i + 1] == sid)
+            or token == f'--session-id={sid}'
+            for i, token in enumerate(tokens)
+        )
+
+    def find_lead(state, sid):
+        panes = state.get('panes')
+        if not isinstance(panes, list):
+            raise LeadError('tern inspect did not report panes')
+        matches = []
+        for pane in panes:
+            if not isinstance(pane, dict) or pane.get('exited') is not None:
+                continue
+            if not pane_matches(pane, sid):
+                continue
+            pane_id = pane.get('pane')
+            if isinstance(pane_id, bool) or not isinstance(pane_id, (str, int)) or not str(pane_id).strip():
+                raise LeadError('matching lead pane has no usable pane id')
+            cwd = pane.get('cwd')
+            if not isinstance(cwd, str) or not os.path.isabs(cwd):
+                raise LeadError('lead has no absolute working directory; inspect its tab before sending work')
+            try:
+                actual = Path(cwd).resolve(strict=True)
+            except (OSError, RuntimeError) as exc:
+                raise LeadError('lead working directory is unavailable; inspect its tab before sending work') from exc
+            if actual != root:
+                raise LeadError('lead changed directories; inspect its tab before sending work')
+            matches.append(str(pane_id).strip())
+        matches = list(dict.fromkeys(matches))
+        if len(matches) > 1:
+            raise LeadError('multiple live panes match this project lead; inspect its tab before sending work')
+        return matches[0] if matches else None
+
+    def focused_target(state):
+        sessions = state.get('sessions')
+        if not isinstance(sessions, list):
+            raise LeadError('tern inspect did not report sessions')
+        targets = []
+        for session in sessions:
+            if not isinstance(session, dict) or not session.get('shown'):
+                continue
+            tabs = session.get('tabs')
+            if not isinstance(tabs, list):
+                continue
+            for tab in tabs:
+                if not isinstance(tab, dict) or not tab.get('shown'):
+                    continue
+                blocks = tab.get('blocks')
+                if not isinstance(blocks, list):
+                    continue
+                for block in blocks:
+                    if not isinstance(block, dict) or not block.get('focused'):
+                        continue
+                    block_id = block.get('id')
+                    if (isinstance(block_id, bool)
+                            or not isinstance(block_id, (str, int))
+                            or not str(block_id).strip()):
+                        raise LeadError('focused Tern block has no usable id')
+                    targets.append(str(block_id).strip())
+        targets = list(dict.fromkeys(targets))
+        if len(targets) != 1:
+            raise LeadError('cannot identify the focused Tern block to return to')
+        return targets[0]
+
+    sid = str(uuid.uuid5(uuid.NAMESPACE_URL, f'omp:lead:{slug}'))
+
+    with open(Path(__file__).resolve(), 'rb') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = inspect_state()
+        pane = find_lead(state, sid)
+        if pane is not None:
+            if args.focus:
+                tern('focus', pane)
+            print(f'{slug}: {root} | session {sid} | pane {pane}')
+            return
+
+        previous = None if args.focus else focused_target(state)
+        omp_path = executable(home, 'omp')
+        if omp_path is None:
+            raise LeadError('omp executable not found')
+        overlay = home / '.omp/lead.yml'
+        prompt = home / '.omp/lead.md'
+        for required in (overlay, prompt):
+            if not required.is_file():
+                raise LeadError(f'missing {required}')
+
+        output = tern('new', 'tab', '--cwd', str(root), '--', str(omp_path),
+                      '--cwd', str(root), '--session-id', sid,
+                      '--config', str(overlay), '--append-system-prompt', str(prompt))
+        pane = output.strip()
+        if not pane or '\n' in pane:
+            error = LeadError('tern new tab did not return one pane id')
+            if previous is not None:
+                try:
+                    tern('focus', previous)
+                except LeadError as restore:
+                    raise LeadError(f'{error}; also failed to restore previous focus: {restore}') from error
+            raise error
+
+        try:
+            tern('rename', pane, slug)
+        except LeadError as error:
+            if previous is not None:
+                try:
+                    tern('focus', previous)
+                except LeadError as restore:
+                    raise LeadError(f'{error}; also failed to restore previous focus: {restore}') from error
+            raise
+
+        if args.focus:
+            tern('focus', pane)
+        else:
+            try:
+                tern('focus', previous)
+            except LeadError as error:
+                raise LeadError(f'{error}; new lead pane {pane} exists but previous focus was not restored') from error
+        print(f'{slug}: {root} | session {sid} | pane {pane}')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except LeadError as error:
+        print(f'lead: {error}', file=sys.stderr)
+        raise SystemExit(1) from None

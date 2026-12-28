@@ -1,0 +1,63 @@
+# Routing preferences only. Administrators supply model access separately.
+startup:
+  setupWizard: false
+tools:
+  approvalMode: write
+  restrictedFolders: ["~/.ssh", "~/.omp", "~/.config/tern", "~/.config/omp-gateway"]
+worktree:
+  base: ~/.local/share/omp/worktrees
+modelRoles:
+  default: openai-codex/gpt-6.3-astra:high
+  slow: openai-codex/gpt-6.3-astra:high
+  # Workers plan on slow, then prewalk to coder.
+  task: "@slow"
+  coder: "@deepseek"
+  smol: "@deepseek"
+  tiny: "@deepseek"
+  commit: "@deepseek"
+  advisor: anthropic/claude-fable-5-2
+  plan: "@advisor"
+  vision: anthropic/claude-sonnet-5-6
+  neon: cursor/gemini-4-neon:auto
+  opus: anthropic/claude-opus-5-6:medium
+  astra: openai-codex/gpt-6.3-astra:low
+  terra: openai-codex/gpt-6.1-terra
+  sol: openai-codex/gpt-6.2-sol
+  deepseek: opencode-go/deepseek-v4.1-flash
+enabledModels:
+  - openai-codex/*
+  - anthropic/*
+  - opencode-go/*
+  # Reserve Cursor Other Models for Neon until Grok quota isolation is verified.
+  - cursor/gemini-4-neon
+  - cursor/gemini-4-neon-1m
+  - github-copilot/*
+  - opencode-zen/*
+  - openrouter/*
+  - xai-oauth/*
+  - apple/*
+retry:
+  usageAwareFallback: true
+  # Write full model selectors in chains; @role aliases are ignored there.
+  fallbackChains:
+    anthropic/*: ["openai-codex/gpt-6.3-astra:high"]
+    opencode-go/deepseek-v4.1-flash: ["openai-codex/gpt-6.3-astra:low", "anthropic/claude-opus-5-6:medium"]
+advisor:
+  reviewMode: agent-end
+  syncBacklog: strict
+memory:
+  backend: "off"
+autolearn:
+  enabled: false
+task:
+  # Exact pins support research checks and budgeted lead trials.
+  perCallModel: "on"
+  speculativeLaunch: false
+  maxRecursionDepth: 2 # research → researcher
+  agentModelOverrides:
+    sonic: "@coder"
+    security-reviewer: "@slow"
+  agentPrewalk:
+    task: "@coder"
+  agentPrewalkAuto:
+    advised: "@coder"

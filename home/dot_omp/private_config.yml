@@ -1,0 +1,4 @@
+# Home session only. Ordinary checkouts use the shared default.
+modelRoles:
+  default: "@opus"
+cycleOrder: [default, slow, advisor, neon, vision, smol, deepseek, terra]

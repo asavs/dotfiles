@@ -1,0 +1,8 @@
+# Loaded only by the project lead. Isolation still requires isolated: true per task.
+modelRoles:
+  default: "@neon"
+cycleOrder: [default, advisor, opus, slow]
+task:
+  isolation:
+    enabled: true
+    apply: false
