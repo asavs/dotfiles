@@ -12,6 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKERS = ('advised', 'research', 'researcher')
+REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'tests'}
 FILES = {
     'AGENTS.md', '.local/bin/lead', '.omp/config.yml', '.omp/lead.md', '.omp/lead.yml',
     '.omp/agent/config.yml', '.omp/agent/RULES.md',
@@ -42,19 +43,34 @@ class InstalledHome(unittest.TestCase):
         self.home.mkdir(mode=0o700)
         self.source = self.home / '.local/share/chezmoi'
         self.source.mkdir(parents=True)
-        # Include the actual tests in the local checkout, but never copy Git state.
-        shutil.copyfile(ROOT / '.chezmoiroot', self.source / '.chezmoiroot')
-        shutil.copytree(ROOT / 'tests', self.source / 'tests', ignore=shutil.ignore_patterns('__pycache__'))
-        shutil.copytree(ROOT / 'home', self.source / 'home', symlinks=True)
-        entries = list((self.source / 'home').rglob('*'))
-        self.assertFalse(any(p.is_symlink() for p in entries))
-        self.assertEqual(sum(p.is_file() for p in entries), len(FILES) + 3)
+        # Copy the public checkout exactly, without Git state or ignored local files.
+        listed = self.tool('git', 'ls-files', '-z', '--cached', '--others',
+                           '--exclude-standard', cwd=ROOT)
+        for name in filter(None, listed.split('\0')):
+            src = ROOT / name
+            if not src.exists() and not src.is_symlink():
+                continue  # Removed from the worktree but still in the index.
+            self.assertFalse(src.is_symlink(), f'symlink in {name}')
+            self.assertEqual(src.resolve(strict=True), src, f'path escapes checkout: {name}')
+            self.assertTrue(src.is_file(), name)
+            dest = self.source / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, dest)
+        for name in REPO_ONLY:
+            self.assertTrue((self.source / name).exists(), name)
+        self.assertFalse((self.source / '.git').exists())
+        self.assertFalse((self.source / 'home').exists())
         self.prepare_install()
         self.chez('init')  # No repository argument: use only the local source.
         self.chez('apply', '--error-on-conflict')
 
     def prepare_install(self):
         pass
+
+    def assert_install_paths(self):
+        self.assertEqual(set(json.loads(self.chez('dump', '--format=json'))), DIRS | FILES)
+        for name in REPO_ONLY | {'home', '.chezmoiroot', '.git'}:
+            self.assertFalse((self.home / name).exists(), name)
 
     def tool(self, name, *args, cwd=None, expect=0, **env):
         exe = shutil.which(name)
@@ -123,16 +139,48 @@ class DanglingBoardSymlinkInstall(InstalledHome):
         self.chez('verify')
 
 
+class UpgradeInstall(InstalledHome):
+    def prepare_install(self):
+        nested = self.source / 'home'
+        nested.mkdir()
+        for path in self.source.iterdir():
+            if path != nested and path.name not in REPO_ONLY:
+                path.rename(nested / path.name)
+        (self.source / '.chezmoiroot').write_text('home\n')
+
+    def test_upgrade_from_nested_source(self):
+        self.assert_install_paths()
+        board = self.home / 'TODO.md'
+        personal = {board: board.read_text() + '\nMy private board edit.\n',
+                    self.home / '.omp/agent/notes.md': 'My private notes.\n'}
+        for path, text in personal.items():
+            path.write_text(text)
+            path.chmod(0o640)
+
+        # Change only the checkout layout, preserving the existing chezmoi state.
+        nested = self.source / 'home'
+        for path in nested.iterdir():
+            path.rename(self.source / path.name)
+        nested.rmdir()
+        (self.source / '.chezmoiroot').unlink()
+        self.chez('apply', '--error-on-conflict')
+        self.assert_install_paths()
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+        for path, text in personal.items():
+            self.assertEqual(path.read_text(), text)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o640)
+
+
 class InstallTests(InstalledHome):
     def test_clean_install_and_guarded_update(self):
-        self.assertEqual(set(json.loads(self.chez('dump', '--format=json'))), DIRS | FILES)
-        self.assertFalse((self.home / 'tests').exists())
+        self.assert_install_paths()
         self.chez('verify')
         for name in DIRS | FILES:
             mode = 0o700 if name in DIRS or name == '.local/bin/lead' else 0o600
             self.assertEqual(stat.S_IMODE((self.home / name).stat().st_mode), mode, name)
         board = self.home / 'TODO.md'
-        seed = self.source / 'home/create_private_TODO.md'
+        seed = self.source / 'create_private_TODO.md'
         self.assertEqual(board.read_text(), seed.read_text())
         self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
 
@@ -158,7 +206,7 @@ class InstallTests(InstalledHome):
         self.chez('verify')
 
         seed.write_text(seed.read_text() + '\nUpstream seed change.\n')
-        source = self.source / 'home/private_AGENTS.md'
+        source = self.source / 'private_AGENTS.md'
         updated = role.read_text() + '\nUpdated role.\n'
         source.write_text(updated)
         self.chez('apply', '--error-on-conflict')
