@@ -6,6 +6,8 @@
 
 !/home/
 !/home/.chezmoi.toml.tmpl
+!/home/.chezmoiignore
+!/home/create_private_TODO.md
 !/home/private_AGENTS.md
 !/home/private_dot_local/
 !/home/private_dot_local/private_bin/

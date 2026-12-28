@@ -1,0 +1,4 @@
+# create_ alone can change permissions, remove an empty file or replace a link.
+{{ if lstat (joinPath .chezmoi.destDir "TODO.md") }}
+TODO.md
+{{ end }}

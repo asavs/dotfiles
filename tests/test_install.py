@@ -48,9 +48,13 @@ class InstalledHome(unittest.TestCase):
         shutil.copytree(ROOT / 'home', self.source / 'home', symlinks=True)
         entries = list((self.source / 'home').rglob('*'))
         self.assertFalse(any(p.is_symlink() for p in entries))
-        self.assertEqual(sum(p.is_file() for p in entries), len(FILES) + 1)
+        self.assertEqual(sum(p.is_file() for p in entries), len(FILES) + 3)
+        self.prepare_install()
         self.chez('init')  # No repository argument: use only the local source.
         self.chez('apply', '--error-on-conflict')
+
+    def prepare_install(self):
+        pass
 
     def tool(self, name, *args, cwd=None, expect=0, **env):
         exe = shutil.which(name)
@@ -68,6 +72,57 @@ class InstalledHome(unittest.TestCase):
         return self.tool('chezmoi', '--refresh-externals=never', '--no-tty', *args, **kwargs)
 
 
+class ExistingBoardInstall(InstalledHome):
+    contents = '# My board\n'
+    mode = 0o640
+
+    def prepare_install(self):
+        self.home.joinpath('TODO.md').write_text(self.contents)
+        self.home.joinpath('TODO.md').chmod(self.mode)
+
+    def test_existing_board_not_modified(self):
+        board = self.home / 'TODO.md'
+        self.assertEqual(board.read_text(), self.contents)
+        self.assertEqual(stat.S_IMODE(board.stat().st_mode), self.mode)
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+
+
+class EmptyBoardInstall(ExistingBoardInstall):
+    contents = ''
+
+
+class BoardSymlinkInstall(InstalledHome):
+    def prepare_install(self):
+        target = self.home / 'my-board.md'
+        target.write_text('# Private board\n')
+        target.chmod(0o640)
+        (self.home / 'TODO.md').symlink_to(target.name)
+
+    def test_symlink_and_target_not_modified(self):
+        board = self.home / 'TODO.md'
+        target = self.home / 'my-board.md'
+        self.assertTrue(board.is_symlink())
+        self.assertEqual(board.readlink(), Path(target.name))
+        self.assertEqual(target.read_text(), '# Private board\n')
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+
+
+class DanglingBoardSymlinkInstall(InstalledHome):
+    def prepare_install(self):
+        (self.home / 'TODO.md').symlink_to('missing-board.md')
+
+    def test_dangling_symlink_not_modified(self):
+        board = self.home / 'TODO.md'
+        self.assertTrue(board.is_symlink())
+        self.assertEqual(board.readlink(), Path('missing-board.md'))
+        self.assertFalse((self.home / 'missing-board.md').exists())
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+
+
 class InstallTests(InstalledHome):
     def test_clean_install_and_guarded_update(self):
         self.assertEqual(set(json.loads(self.chez('dump', '--format=json'))), DIRS | FILES)
@@ -76,8 +131,12 @@ class InstallTests(InstalledHome):
         for name in DIRS | FILES:
             mode = 0o700 if name in DIRS or name == '.local/bin/lead' else 0o600
             self.assertEqual(stat.S_IMODE((self.home / name).stat().st_mode), mode, name)
+        board = self.home / 'TODO.md'
+        seed = self.source / 'home/create_private_TODO.md'
+        self.assertEqual(board.read_text(), seed.read_text())
+        self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
 
-        personal = ['TODO.md', '.omp/agent/models.yml', '.omp/agent/sessions/local.jsonl']
+        personal = ['.omp/agent/models.yml', '.omp/agent/sessions/local.jsonl']
         for name in personal:
             path = self.home / name
             path.parent.mkdir(mode=0o700, exist_ok=True)
@@ -89,15 +148,49 @@ class InstallTests(InstalledHome):
         self.assertEqual(role.stat().st_mtime_ns, original)
         self.assertEqual(self.chez('status'), '')
 
+        completed = board.read_text().replace('[ ]', '[x]', 1)
+        self.assertNotEqual(completed, board.read_text())
+        board.write_text(completed)
+        self.chez('apply', '--error-on-conflict')
+        self.assertEqual(board.read_text(), completed)
+        self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+
+        seed.write_text(seed.read_text() + '\nUpstream seed change.\n')
         source = self.source / 'home/private_AGENTS.md'
         updated = role.read_text() + '\nUpdated role.\n'
         source.write_text(updated)
         self.chez('apply', '--error-on-conflict')
         self.assertEqual(role.read_text(), updated)
+        self.assertEqual(board.read_text(), completed)
+        self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+
+        board.write_text('')
+        self.chez('apply', '--error-on-conflict')
+        self.assertEqual(board.read_text(), '')
+        self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+
+        board.unlink()
+        # Deleting a seeded path is a conflict with chezmoi's recorded entry state.
+        self.chez('apply', '--error-on-conflict', expect=1)
+        self.assertFalse(board.exists())
+        self.chez('apply', '--force', board)
+        self.assertEqual(board.read_text(), seed.read_text())
+        self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
+
         role.write_text('Local edit.\n')
         source.write_text(updated + 'Another update.\n')
         self.chez('apply', '--error-on-conflict', expect=1)
         self.assertEqual(role.read_text(), 'Local edit.\n')
+        self.assertEqual(board.read_text(), seed.read_text())
+        self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
         for name in personal:
             path = self.home / name
             self.assertEqual(path.read_text(), '{}\n', name)

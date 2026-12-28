@@ -6,7 +6,7 @@ Start OMP at home and meet **Donna**, a personal secretary. Start in a Git check
 
 > “Ask the surf journal team what it would take to show the tides beside each photo. Don't change anything yet.”
 
-This repository supplies configuration, prompts and a project launcher. It doesn't install the applications, create cloud resources, supply model access or configure a voice assistant.
+This repository supplies configuration, prompts, a starter board and a project launcher. It doesn't install the applications, create cloud resources, supply model access or configure a voice assistant.
 
 ## Try it in a fresh Linux account
 
@@ -33,14 +33,14 @@ Use an unprivileged account with Git, Python 3, chezmoi and OMP installed. For p
    cd ~ && omp --allow-home --no-tools --no-session
    ```
 
-   For ordinary work, use `cd ~ && omp --allow-home`. For a different model, add `--model` with an authenticated provider/model ID.
+   That preview still needs a model provider for replies, but without tools Donna can't read or update `~/TODO.md`; she can explain setup and help you plan a first request from the conversation. Before you have provider access, you can review and apply these files and edit the board as plain Markdown. For ordinary work, use `cd ~ && omp --allow-home`. For a different model, add `--model` with an authenticated provider/model ID.
 
 ## What changes
 
 - `~/AGENTS.md` gives Donna her role. Outside Git, OMP can also discover this file below home; the instructions scope the role to home itself.
 - `~/.omp/agent/` supplies user-wide settings, worker definitions and rules. These affect other OMP sessions too. `~/.omp/config.yml` selects the home defaults.
 - `~/.local/bin/lead` opens or focuses a project in Tern using `~/.omp/lead.md` and `~/.omp/lead.yml`. Use a trusted Git checkout directly under `~/Projects/`, for example `~/Projects/surf-journal`. Ask Donna to put you through for a direct conversation, or ask her to relay a question. The launcher expects lowercase names with digits, underscores or hyphens, not symlinks.
-- `~/TODO.md` and `~/Research/` are personal working files created as needed, not distribution files. Keep them outside the checkout. The `private_` prefix in chezmoi controls installed permissions; **it does not hide repository contents**.
+- `~/TODO.md` starts from the public seed [`home/create_private_TODO.md`](home/create_private_TODO.md) when the path is missing. Chezmoi leaves any existing `~/TODO.md` alone, even an empty file, and won't track your edits for updates; clear its contents to keep an empty board. Deleting it can cause a conflict with `chezmoi apply --error-on-conflict`. To deliberately restore a missing starter, choose the overwrite for that path in interactive `chezmoi apply`, not a global `--force`. The seed has no account data. `~/Research/` is created as needed. Keep personal working files outside the checkout. The `private_` prefix in chezmoi controls installed permissions; **it does not hide repository contents**.
 
 ## Trust and cost
 
