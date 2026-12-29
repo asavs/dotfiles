@@ -34,7 +34,8 @@ It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](http
 
 Next time, just open Tern and type `omp`.
 
-Donna and her agents can act as you on this computer, use up your model quota, and send parts of your chats to your model provider to build memory.
+> [!WARNING]
+> Donna and her agents can act as you on this computer, use up your model quota, and send parts of your chats to your model provider to build memory.
 
 ## How it works
 
