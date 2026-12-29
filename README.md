@@ -53,6 +53,13 @@ Every board is a `TODO.md` file, which Tern shows as a board. Donna keeps [the o
 Donna and the managers hand work to subagents, their workers. Cheap models go first: a strong model plans, then a cheaper one builds. OMP calls that handoff `/prewalk`, and I think it's the best thing in OMP. The names in parentheses are model roles, which [the config](dot_omp/private_agent/private_config.yml) maps to real models.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  look: classic
+  flowchart:
+    minNodeWidth: 0
+---
 flowchart TD
     subgraph X["Subagents"]
         direction TB
