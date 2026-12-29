@@ -1,4 +1,5 @@
 # Routing preferences only. Administrators supply model access separately.
+# Installed once. OMP saves its own settings here too, so updates leave this file alone.
 tools:
   approvalMode: write
   restrictedFolders: ["~/.ssh", "~/.omp", "~/.config/tern", "~/.config/omp-gateway"]

@@ -20,12 +20,16 @@ It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](http
 ## Quickstart
 
 1. Get [Tern](https://stencil.so/tern) and open it.
-2. Paste this in. It installs OMP, gets these files and starts Donna:
+2. Paste this in. It installs OMP, gets these files and starts Donna. It's for a fresh account, so it stops if you already use chezmoi:
 
    ```sh
-   curl -fsSL https://omp.sh/install | sh &&
-   sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b ~/.local/bin init --apply asavs &&
-   . ~/.omp/shell.sh && cd ~ && omp
+   if [ -e ~/.config/chezmoi ] || [ -e ~/.local/share/chezmoi/.git ]; then
+     echo "Nothing installed: chezmoi is already set up here. If that was for Donna, type omp."
+   else
+     curl -fsSL https://omp.sh/install | sh &&
+     sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b ~/.local/bin init --apply asavs &&
+     . ~/.omp/shell.sh && cd ~ && omp
+   fi
    ```
 
 Next time, just open Tern and type `omp`.
@@ -50,7 +54,7 @@ Every board is a `TODO.md` file, which Tern shows as a board. Donna keeps [the o
 
 ### How work gets done
 
-Donna and the managers hand work to subagents, their workers. Cheap models go first: a strong model plans, then a cheaper one builds. OMP calls that handoff `/prewalk`, and I think it's the best thing in OMP. The names in parentheses are model roles, which [the config](dot_omp/private_agent/private_config.yml) maps to real models.
+Donna and the managers hand work to subagents, their workers. Cheap models go first: a strong model plans, then a cheaper one builds. OMP calls that handoff `/prewalk`, and I think it's the best thing in OMP. The names in parentheses are model roles, which [the config](dot_omp/private_agent/create_private_config.yml) maps to real models.
 
 ```mermaid
 ---

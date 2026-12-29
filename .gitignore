@@ -18,7 +18,7 @@
 !/dot_omp/private_lead.yml
 !/dot_omp/private_shell.sh
 !/dot_omp/private_agent/
-!/dot_omp/private_agent/private_config.yml
+!/dot_omp/private_agent/create_private_config.yml
 !/dot_omp/private_agent/private_RULES.md
 !/dot_omp/private_agent/private_agents/
 !/dot_omp/private_agent/private_agents/private_advised.md

@@ -197,6 +197,21 @@ class ShellSetup(InstalledHome):
         self.assertEqual(rc.read_text(), installed + 'LATER=1\n')
 
 
+class OmpSettings(InstalledHome):
+    def test_update_keeps_settings_saved_by_omp(self):
+        config = self.home / '.omp/agent/config.yml'
+        saved = config.read_text() + 'setupVersion: 3\n'
+        config.write_text(saved)
+        seed = self.source / 'dot_omp/private_agent/create_private_config.yml'
+        seed.write_text(seed.read_text() + '# Upstream change.\n')
+        role = self.source / 'private_AGENTS.md'
+        role.write_text(role.read_text() + 'Upstream change.\n')
+        self.chez('apply', '--error-on-conflict')
+        self.assertEqual(config.read_text(), saved)
+        self.assertIn('Upstream change.', (self.home / 'AGENTS.md').read_text())
+        self.assertEqual(self.chez('status'), '')
+
+
 class ExistingSetup(InstalledHome):
     def test_first_init_refuses_an_existing_setup(self):
         self.chez('init')  # Our own earlier install is fine.
