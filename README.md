@@ -62,15 +62,15 @@ config:
 ---
 flowchart TD
     subgraph X["Subagents"]
-        direction TB
+        direction LR
         A@{ shape: procs, label: "Plans<br/>(slow)" } -->|"/prewalk"| B@{ shape: procs, label: "Builds<br/>(smol)" }
-        B -->|"minor<br/>issue"| B
         B --->|"major issue"| S["Takes over<br/>(coder)"]
+        B -->|"minor<br/>issue"| B
     end
     L[(Leaderboard)]
     subgraph T["Whoever asks"]
         direction LR
-        U[You] ~~~ D["Donna<br/>~/TODO.md"] ~~~ M["Manager<br/>project/TODO.md"]
+        U[You] ~~~ D["Donna"] ~~~ M["Manager"]
     end
     J@{ shape: f-circ, label: " " }
     X --- J
