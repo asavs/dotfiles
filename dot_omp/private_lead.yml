@@ -1,6 +1,10 @@
 # Loaded only by the project lead. Isolation still requires isolated: true per task.
 modelRoles:
-  default: "@neon"
+  default: "@neon, @slow"
+memory:
+  backend: local
+autolearn:
+  enabled: true
 cycleOrder: [default, advisor, opus, slow]
 task:
   isolation:

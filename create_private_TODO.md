@@ -10,6 +10,15 @@
 
 ## Later
 
+- [ ] Log in to websites with Apple Passwords, approved by Face ID or fingerprint #dotfiles
+- [ ] Ask for a trade, scan my face, and it's done #dotfiles
+- [ ] Treat web tasks like coding tasks: Donna delegates to a model chosen for browser and computer use #dotfiles
+- [ ] Use Arity for any tool use: try n times across n agents, grade them and return the best of all of them #dotfiles
+- [ ] Learn which models are good at what from day-to-day work #dotfiles
+- [ ] Set up a free Oracle or Google Cloud VM from start to finish, including the account, Tailscale, OMP and Tern #dotfiles
+- [ ] Connect a local machine and an iPhone or iPad out of the box #dotfiles
+- [ ] Let managers prewalk: plan the work, hand it to a copy and stay free to talk #dotfiles
+
 ## Doing
 
 ## Waiting

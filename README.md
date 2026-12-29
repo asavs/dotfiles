@@ -1,75 +1,106 @@
-# Dotfiles
+# dotfiles
 
-These are my Linux dotfiles. When I open [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) in my home directory, I get Donna, my personal secretary. I’d rather not remember which tab has the context.
+This is my approach to a human-friendly computer experience. Idiomatic use of Unix and harness fundamentals like directories and `AGENTS.md` separates a secretary agent and per-project managers, all encouraged to spawn competing subagents.
 
-> Put “show the tide beside each photo” on my board for later. Ask the surf journal lead if we already save enough location data to do that. Don’t build it yet.
-
-I keep one board in `~/TODO.md`. Each project gets its own conversation in [Tern](https://github.com/stencil-hq/tern). The lead has the checkout and the history, so Donna can pass along just the question and bring back the answer. If I want to work through the design, I say “Put me through to the surf journal lead” and talk there instead.
-
-Donna doesn’t write code. She knows people who do. Donna, the project leads and their workers are all OMP agents: conversations with instructions and tools. When a project question becomes implementation, its lead hands a worker the change and an acceptance check, then verifies the result before replying to Donna.
-
-## What I’d borrow
-
-The root of this repo represents **one user’s `~`**, not `/home`. [chezmoi](https://www.chezmoi.io/) translates the names. `dot_` adds a leading dot, `private_` restricts installed permissions, and `executable_` makes a script runnable. Nothing here is secret. [The ignore file](.chezmoiignore) keeps `tests/` and repo housekeeping out of `~`.
-
-- [Donna’s instructions](private_AGENTS.md) → `~/AGENTS.md`. Her role applies only at home. The [starter board](create_private_TODO.md) seeds `~/TODO.md` only if it’s missing.
-- [The launcher](private_dot_local/private_bin/private_executable_lead) → `~/.local/bin/lead`. It opens or focuses a [project lead](dot_omp/private_lead.md) in Tern. Use a trusted Git checkout like `~/Projects/surf-journal`, directly under `~/Projects/`, not a symlink. Stick to lowercase letters, digits, `_` and `-`, starting with a letter or digit.
-- [Shared rules](dot_omp/private_agent/private_RULES.md) and [settings](dot_omp/private_agent/private_config.yml) → `~/.omp/agent/`. These affect other OMP sessions too. For one quick fact we use web search. For a comparison, [the research worker](dot_omp/private_agent/private_agents/private_research.md) gives both researchers the same question, checks where they disagree and saves a dated verdict under `~/Research/`.
-
-## Try it in a fresh Linux account
-
-Use a regular user with Git, Python 3, chezmoi and OMP installed. For project handoffs, run inside Tern with `tern` and `omp` available. Already use chezmoi or OMP? Back up your setup and merge the pieces you like instead.
-
-```sh
-chezmoi init https://github.com/asavs/dotfiles.git
-chezmoi diff
+```text
+~/
+├── AGENTS.md                Donna, your secretary
+├── TODO.md                  what she's keeping track of
+├── .omp/                    her settings, models and helpers
+├── .local/share/chezmoi/    these dotfiles, a git repo
+└── Projects/
+    └── photo-journal/
+        ├── .git/            the project's history
+        ├── AGENTS.md        project manager's instructions
+        └── TODO.md          what's left to do
 ```
 
-Review the proposed contents and permission changes, including those to existing directories, before applying. You’ll need your own model access in OMP. I use [`@opus` at home](dot_omp/private_config.yml) and [`@neon` for leads](dot_omp/private_lead.yml). Adjust the settings and the two explicit research model IDs in `~/.local/share/chezmoi` to suit your providers, then review the diff again.
+It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](https://github.com/stencil-hq/tern), and installs with [chezmoi](https://www.chezmoi.io/).
 
-```sh
-chezmoi apply --error-on-conflict && chezmoi verify
+## Quickstart
+
+1. Get [Tern](https://stencil.so/tern) and open it.
+2. Paste this in. It installs OMP, gets these files and starts Donna:
+
+   ```sh
+   curl -fsSL https://omp.sh/install | sh
+   sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b ~/.local/bin init --apply asavs
+   . ~/.omp/shell.sh && cd ~ && omp
+   ```
+
+Next time, just open Tern and type `omp`.
+
+Donna and her agents can act as you on this computer, use up your model quota, and send parts of your chats to your model provider to build memory.
+
+## How it works
+
+### Directories
+
+It's plain files and ordinary OMP sessions. OMP reads the instructions in the directory you start it in, so the directory decides who you're talking to.
+
+- **Donna** is OMP running in `~`, where [`AGENTS.md`](private_AGENTS.md) tells it to be your secretary.
+- **Managers** are OMP running in a project's directory. Each one reads that project's own `AGENTS.md` plus the [shared manager instructions](dot_omp/private_lead.md), and keeps one long-running conversation. Donna opens them in their own Tern tabs and sends them messages.
+- **Subagents** are temporary OMP workers that Donna and the managers start to do the work.
+
+You'll mostly talk to Donna. Talk to a manager when you're going hard on one project.
+
+### Boards
+
+Every board is a `TODO.md` file, which Tern shows as a board. Donna keeps [the one in `~`](create_private_TODO.md) for your own life and anything that spans projects. Each manager keeps one in its project. You can edit any of them yourself.
+
+### How work gets done
+
+Donna and the managers hand work to subagents, their workers. Cheap models go first: a strong model plans, then a cheaper one builds. OMP calls that handoff `/prewalk`, and I think it's the best thing in OMP. The names in parentheses are model roles, which [the config](dot_omp/private_agent/private_config.yml) maps to real models.
+
+```mermaid
+flowchart TD
+    subgraph T["Whoever asks"]
+        direction LR
+        U[You] ~~~ D["Donna<br/>~/TODO.md"] ~~~ M["Manager<br/>project/TODO.md"]
+    end
+    L[(Leaderboard)]
+    subgraph X["Subagents"]
+        direction TB
+        A@{ shape: procs, label: "Plans<br/>(slow)" } -->|"/prewalk"| B@{ shape: procs, label: "Builds<br/>(smol)" }
+        B -->|"minor<br/>issue"| B
+        B --->|"major issue"| S["Takes over<br/>(coder)"]
+    end
+    T -->|qualitative| L
+    L ~~~ X
+    T -->|"TODO.md"| X
+    X -->|"quantitative:<br/>time, cost"| L
 ```
 
-```sh
-cd ~ && omp --allow-home
-```
+- **Whoever asked is the judge.** Minor issues go back to the same worker. Major ones go to `coder`, a stronger model like Astra low.
+- **Workers can compete.** I call the number of workers on a task its arity. One is a normal handoff. With more, they all try, and you get back the best of what they made.
+- **The leaderboard keeps score.** The run gives the numbers, and whoever asked says whether it did what they wanted. Together they show which model to pick next time.
 
-Say hello and ask what’s on the board. `--allow-home` keeps OMP in `~`.
+What I care about is the cost of work I actually accept. A cheap model that needs three rounds of fixes isn't cheap:
 
-**Before delegating:** workers can act as your user without an interactive prompt. Context can go to model providers, fallbacks can switch providers, and one request can incur charges for several model calls. Check your routes and spending limits first.
+$$
+\text{cost of accepted work} = \frac{\text{planning} + \text{doing} + \text{reviewing} + \text{fixing} + \text{escalating}}{\text{results accepted}}
+$$
 
-<details>
-<summary>Approvals and personal data</summary>
+OMP already records the time and cost of every worker, in `omp stats`. Recording the verdict and picking models from the leaderboard aren't built yet. For now, [research](dot_omp/private_agent/private_agents/private_research.md) compares two models by default, and coding does only when you ask and set a spending limit.
 
-Prompts aren’t a sandbox. The default `write` mode normally permits reads and writes and asks before execution. For a first chat without tools, board access or a saved session, use `cd ~ && omp --allow-home --no-tools --no-session`. Replies still need a provider. To pick another model, add `--model` with an authenticated provider/model ID.
+### Where it runs
 
-`--approval-mode always-ask` requests confirmation for writes and execution in that interactive session only. Leads start separately. To change both defaults, set `tools.approvalMode` to `always-ask` in [the shared settings](dot_omp/private_agent/private_config.yml), check project overrides, review the diff, apply and restart both sessions. This doesn’t isolate workers.
+Donna runs on your Mac or on a cloud computer, like a free Oracle ARM64 VM. The setup is the same for both. On a VM, she keeps working while your Mac is asleep. Either way, you can reach her from your phone through Tern.
 
-Memory consolidation and auto-learning are off, but normal sessions can still be saved. Keep credentials, transcripts, your board and `~/Research/` notes out of Git.
+This repo doesn't create the VM or connect your phone yet.
 
-</details>
+### Keep it small
 
-<details>
-<summary>Updates and recovery</summary>
+Models are smart. They just need a little direction and some guardrails to stay organized, so I change as little of OMP as I can. This is all Markdown and YAML, plus a few small scripts.
 
-Back up local edits and your board. Keep a known-good revision. Review upstream changes before pulling into the source checkout, then run `chezmoi status` and `chezmoi diff`. Apply and verify as above. Resolve conflicts rather than forcing an overwrite.
+## Roadmap
 
-Chezmoi leaves an existing `~/TODO.md` alone, even an empty file. Clear it to keep a blank board. Deleting it can trigger a conflict on the next guarded apply. Restore personal notes from backup. To get just the starter back, run `chezmoi apply ~/TODO.md` interactively and approve that path only.
+None of this is finished yet. It's also on the [starter board](create_private_TODO.md), under Later.
 
-</details>
-
-<details>
-<summary>Tests and versions</summary>
-
-Tested with chezmoi 2.75 and OMP 19.8.6. The launcher targets Tern 1.0.4. The Linux tests need Python 3.11+, `libseccomp.so.2`, Git with `worktree add --orphan` support (tested on 2.43), chezmoi and OMP. From the repo root:
-
-```sh
-python3 -B -m unittest discover -s tests -v
-```
-
-The tests use disposable homes and simulated Tern controls. No provider credentials or model calls needed.
-
-</details>
+1. **Set up the cloud computer for you.** The AI helps you make an account, starts a free Oracle or Google Cloud VM and installs everything on it.
+2. **Connect your devices.** Your phone, tablet and computer reach Donna out of the box.
+3. **Log in with your face.** When a website needs a password, Apple Passwords asks for Face ID on your phone or a fingerprint on your Mac. I ask for a trade, it scans my face, and it's done.
+4. **Arity for anything.** Any number of agents on any kind of task, with the results deciding which models get used next.
+5. **Managers that prewalk.** A manager plans the work, hands it to a copy of itself, and stays free to talk to you.
 
 [MIT license](LICENSE)

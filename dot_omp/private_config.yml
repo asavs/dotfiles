@@ -1,4 +1,9 @@
 # Home session only. Ordinary checkouts use the shared default.
+# Pass with --config: started in ~, OMP otherwise reads only modelRoles from here.
 modelRoles:
-  default: "@opus"
+  default: "@opus, @slow"
+memory:
+  backend: local
+autolearn:
+  enabled: true
 cycleOrder: [default, slow, advisor, neon, vision, smol, deepseek, terra]

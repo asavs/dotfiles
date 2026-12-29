@@ -15,7 +15,7 @@ WORKERS = ('advised', 'research', 'researcher')
 REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'tests'}
 FILES = {
     'AGENTS.md', '.local/bin/lead', '.omp/config.yml', '.omp/lead.md', '.omp/lead.yml',
-    '.omp/agent/config.yml', '.omp/agent/RULES.md',
+    '.omp/agent/config.yml', '.omp/agent/RULES.md', '.omp/shell.sh', '.bashrc',
     *(f'.omp/agent/agents/{name}.md' for name in WORKERS),
 }
 DIRS = {str(p) for file in FILES for p in Path(file).parents if p != Path('.')}
@@ -172,6 +172,41 @@ class UpgradeInstall(InstalledHome):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o640)
 
 
+class ShellSetup(InstalledHome):
+    def prepare_install(self):
+        self.home.joinpath('.bashrc').write_text('MINE=kept\n')
+
+    def test_plain_omp_opens_donna_only_at_home(self):
+        fake = self.home / '.local/bin/omp'
+        fake.write_text('#!/bin/sh\necho "$@"\n')
+        fake.chmod(0o700)
+        (self.home / 'Projects').mkdir()
+        donna = f'--allow-home --config {self.home}/.omp/config.yml'
+        for cwd, command, expected in [
+                ('~', 'omp', donna), ('~', 'omp -c', donna + ' -c'), ('~', 'omp login', 'login'),
+                ('~/Projects', 'omp', ''), ('~/Projects', 'omp -c', '-c')]:
+            with self.subTest(cwd=cwd, command=command):
+                out = self.tool('bash', '-ic', f'cd {cwd} && echo "$MINE" && {command}')
+                self.assertEqual(out.splitlines()[-2:], ['kept', expected])  # Ubuntu may greet first.
+
+    def test_rc_line_added_once(self):
+        rc = self.home / '.bashrc'
+        installed = rc.read_text()
+        rc.write_text(installed + 'LATER=1\n')
+        self.chez('apply', '--error-on-conflict')
+        self.assertEqual(rc.read_text(), installed + 'LATER=1\n')
+
+
+class ExistingSetup(InstalledHome):
+    def test_first_init_refuses_an_existing_setup(self):
+        self.chez('init')  # Our own earlier install is fine.
+        (self.home / '.config/chezmoi/chezmoi.toml').unlink()
+        role = self.home / 'AGENTS.md'
+        role.write_text('Mine.\n')
+        self.chez('init', '--apply', expect=1)
+        self.assertEqual(role.read_text(), 'Mine.\n')
+
+
 class InstallTests(InstalledHome):
     def test_clean_install_and_guarded_update(self):
         self.assert_install_paths()
@@ -266,15 +301,18 @@ export default pi => pi.on('session_start', (_, ctx) => {
         project = self.home / 'Projects/sample'
         self.tool('git', 'init', '-q', '--template=', project)
         (project / 'AGENTS.md').write_text('Checkout-specific instructions.\n')
-        for scope, cwd, default in [('home', self.home, 'opus'), ('project', project, 'slow'),
-                                    ('lead', project, 'neon')]:
+        for scope, cwd, default in [('home', self.home, '@opus, @slow'), ('project', project, '@slow'),
+                                    ('lead', project, '@neon, @slow')]:
             with self.subTest(scope=scope):
                 lead = scope == 'lead'
-                overlay = ['--config', self.home / '.omp/lead.yml'] if lead else []
+                overlay = {'home': ['--config', self.home / '.omp/config.yml'],
+                           'lead': ['--config', self.home / '.omp/lead.yml']}.get(scope, [])
                 config = json.loads(self.tool('omp', 'config', 'list', '--json', *overlay, cwd=cwd))
-                roles = config['modelRoles']['value']
-                self.assertIn(roles['default'], ('@' + default, roles[default]))
+                self.assertEqual(config['modelRoles']['value']['default'], default)
                 self.assertEqual(config['task.isolation.enabled']['value'], lead)
+                # Donna and leads remember; ordinary checkouts stay opted out.
+                self.assertEqual(config['memory.backend']['value'], 'off' if scope == 'project' else 'local')
+                self.assertEqual(config['autolearn.enabled']['value'], scope != 'project')
                 if lead:
                     self.assertFalse(config['task.isolation.apply']['value'])
                     overlay += ['--append-system-prompt', self.home / '.omp/lead.md']

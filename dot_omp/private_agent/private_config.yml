@@ -1,23 +1,23 @@
 # Routing preferences only. Administrators supply model access separately.
-startup:
-  setupWizard: false
 tools:
   approvalMode: write
   restrictedFolders: ["~/.ssh", "~/.omp", "~/.config/tern", "~/.config/omp-gateway"]
 worktree:
   base: ~/.local/share/omp/worktrees
 modelRoles:
-  default: openai-codex/gpt-6.3-astra:high
-  slow: openai-codex/gpt-6.3-astra:high
-  # Workers plan on slow, then prewalk to coder.
+  # The first model you're signed in to wins, so one account is enough.
+  default: "@slow"
+  slow: anthropic/claude-opus-5-6:medium, openai-codex/gpt-6.3-astra:high, gemini-4-neon
+  # Workers plan on slow, then prewalk to smol. coder takes over when smol gets it wrong.
   task: "@slow"
-  coder: "@deepseek"
-  smol: "@deepseek"
-  tiny: "@deepseek"
-  commit: "@deepseek"
-  advisor: anthropic/claude-fable-5-2
+  # Full names here: the worker tool leaves @aliases out of the models it lists for a role.
+  smol: opencode-go/deepseek-v4.1-flash, anthropic/claude-sonnet-5-6, openai-codex/gpt-6.3-astra:low, gemini-3.5-flash
+  coder: openai-codex/gpt-6.3-astra:low, anthropic/claude-opus-5-6:medium, gemini-4-neon
+  tiny: "@smol"
+  commit: "@smol"
+  advisor: anthropic/claude-fable-5-2, @slow
   plan: "@advisor"
-  vision: anthropic/claude-sonnet-5-6
+  vision: anthropic/claude-sonnet-5-6, @slow
   neon: cursor/gemini-4-neon:auto
   opus: anthropic/claude-opus-5-6:medium
   astra: openai-codex/gpt-6.3-astra:low
@@ -28,6 +28,7 @@ enabledModels:
   - openai-codex/*
   - anthropic/*
   - opencode-go/*
+  - google*/*
   # Reserve Cursor Other Models for Neon until Grok quota isolation is verified.
   - cursor/gemini-4-neon
   - cursor/gemini-4-neon-1m
@@ -41,7 +42,7 @@ retry:
   # Write full model selectors in chains; @role aliases are ignored there.
   fallbackChains:
     anthropic/*: ["openai-codex/gpt-6.3-astra:high"]
-    opencode-go/deepseek-v4.1-flash: ["openai-codex/gpt-6.3-astra:low", "anthropic/claude-opus-5-6:medium"]
+    opencode-go/deepseek-v4.1-flash: ["anthropic/claude-sonnet-5-6", "openai-codex/gpt-6.3-astra:low"]
 advisor:
   reviewMode: agent-end
   syncBacklog: strict
@@ -55,9 +56,9 @@ task:
   speculativeLaunch: false
   maxRecursionDepth: 2 # research → researcher
   agentModelOverrides:
-    sonic: "@coder"
+    sonic: "@smol"
     security-reviewer: "@slow"
   agentPrewalk:
-    task: "@coder"
+    task: "@smol"
   agentPrewalkAuto:
-    advised: "@coder"
+    advised: "@smol"

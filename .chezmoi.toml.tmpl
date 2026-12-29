@@ -1,1 +1,9 @@
+{{- /* The first apply overwrites without asking. Stop if this account already has a setup. */ -}}
+{{- if not (stat .chezmoi.configFile) -}}
+{{-   range list "AGENTS.md" ".omp/config.yml" ".omp/agent/config.yml" -}}
+{{-     if lstat (joinPath $.chezmoi.destDir .) -}}
+{{-       fail (printf "nothing changed: you already have ~/%s. This setup is for a fresh account; copy the parts you want from https://github.com/asavs/dotfiles" .) -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
 umask = 0o077

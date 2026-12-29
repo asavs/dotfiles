@@ -1,0 +1,6 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $line := "[ ! -r ~/.omp/shell.sh ] || . ~/.omp/shell.sh" -}}
+{{- .chezmoi.stdin -}}
+{{- if not (contains $line .chezmoi.stdin) }}
+{{ $line }}
+{{ end -}}

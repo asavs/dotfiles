@@ -7,6 +7,8 @@
 !/.chezmoiignore
 !/create_private_TODO.md
 !/private_AGENTS.md
+!/modify_dot_bashrc
+!/modify_dot_zshrc
 !/private_dot_local/
 !/private_dot_local/private_bin/
 !/private_dot_local/private_bin/private_executable_lead
@@ -14,6 +16,7 @@
 !/dot_omp/private_config.yml
 !/dot_omp/private_lead.md
 !/dot_omp/private_lead.yml
+!/dot_omp/private_shell.sh
 !/dot_omp/private_agent/
 !/dot_omp/private_agent/private_config.yml
 !/dot_omp/private_agent/private_RULES.md

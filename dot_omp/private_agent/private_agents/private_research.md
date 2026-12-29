@@ -1,7 +1,7 @@
 ---
 name: research
 description: Researches a multi-source web question with two models, checks where they disagree, and returns one sourced answer. For a single quick fact use web_search. Give it the question, what it is for and constraints; no personal details.
-model: "@opus"
+model: "@opus, @slow"
 tools: read, glob, write
 spawns: [researcher]
 mcp: none

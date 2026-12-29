@@ -8,3 +8,11 @@ tests
 {{ if lstat (joinPath .chezmoi.destDir "TODO.md") }}
 TODO.md
 {{ end }}
+
+# Only the shell in use, or one already configured.
+{{ if and (eq .chezmoi.os "darwin") (not (lstat (joinPath .chezmoi.destDir ".bashrc"))) }}
+.bashrc
+{{ end }}
+{{ if and (ne .chezmoi.os "darwin") (not (lstat (joinPath .chezmoi.destDir ".zshrc"))) }}
+.zshrc
+{{ end }}
