@@ -7,6 +7,7 @@
 !/.chezmoiignore
 !/create_private_TODO.md
 !/private_AGENTS.md
+!/run_once_after_python.sh
 !/modify_dot_bashrc
 !/modify_dot_zshrc
 !/private_dot_local/

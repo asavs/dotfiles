@@ -27,7 +27,7 @@ It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](http
      echo "Nothing installed: chezmoi is already set up here. If that was for Donna, type omp."
    else
      curl -fsSL https://omp.sh/install | sh &&
-     sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b ~/.local/bin init --apply asavs &&
+     sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b ~/.local/bin init --apply --use-builtin-git=true asavs &&
      . ~/.omp/shell.sh && cd ~ && omp
    fi
    ```

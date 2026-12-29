@@ -7,3 +7,7 @@
 {{-   end -}}
 {{- end -}}
 umask = 0o077
+{{- if eq .chezmoi.os "darwin" }}
+# A new Mac's git is a placeholder, so updates use chezmoi's own.
+useBuiltinGit = true
+{{- end }}

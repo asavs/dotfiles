@@ -12,6 +12,9 @@ args = sys.argv[1:]
 with open('calls', 'a') as log:
     print(json.dumps(args), file=log)
 if args == ['inspect', '--json']:
+    socket = os.environ.get('TERN_DAEMON_SOCKET')
+    if socket and not os.path.exists(socket):
+        sys.exit('no Tern is running')
     print(os.environ['STATE'])
 elif args[:2] == ['new', 'tab']:
     print('new-pane')

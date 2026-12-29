@@ -55,14 +55,18 @@ def main():
                              env=env, capture_output=True)
     except OSError as exc:
         raise LeadError(f'cannot run git: {exc}') from exc
-    if top.returncode or top.stdout != os.fsencode(root) + b'\n':
+    if top.returncode:
+        parser.error(f'git failed in {requested}: {os.fsdecode(top.stderr).strip()}')
+    if top.stdout != os.fsencode(root) + b'\n':
         parser.error(f'no shared checkout at {requested}')
 
     tern_path = executable(home, 'tern')
     if tern_path is None:
         raise LeadError('tern executable not found')
     runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
-    os.environ.setdefault('TERN_DAEMON_SOCKET', str(runtime / 'tern/daemon.sock'))
+    socket = runtime / 'tern/daemon.sock'
+    if socket.exists():  # Otherwise Tern finds its own, as on a Mac.
+        os.environ.setdefault('TERN_DAEMON_SOCKET', str(socket))
 
     def tern(*argv):
         try:
