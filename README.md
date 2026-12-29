@@ -70,7 +70,8 @@ flowchart TD
     L[(Leaderboard)]
     subgraph T["Whoever asks"]
         direction LR
-        U[You] ~~~ D["Donna"] ~~~ M["Manager"]
+        U[You] <--> D[Donna] <--> M[Manager]
+        U <--> M
     end
     J@{ shape: f-circ, label: " " }
     X --- J
