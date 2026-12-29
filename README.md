@@ -65,11 +65,14 @@ flowchart TD
         direction LR
         U[You] ~~~ D["Donna<br/>~/TODO.md"] ~~~ M["Manager<br/>project/TODO.md"]
     end
-    X -->|result| T
-    T -->|qualitative| L
+    J@{ shape: f-circ, label: " " }
+    X --- J
+    T --- J
+    J -->|qualitative| L
     L ~~~ X
     T -->|"TODO.md"| X
     X -->|"quantitative:<br/>time, cost"| L
+    style J fill:#999,stroke:#999
 ```
 
 - **Whoever asked is the judge.** Minor issues go back to the same worker. Major ones go to `coder`, a stronger model like Astra low.
