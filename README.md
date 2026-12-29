@@ -23,8 +23,8 @@ It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](http
 2. Paste this in. It installs OMP, gets these files and starts Donna:
 
    ```sh
-   curl -fsSL https://omp.sh/install | sh
-   sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b ~/.local/bin init --apply asavs
+   curl -fsSL https://omp.sh/install | sh &&
+   sh -c "$(curl -fsSL https://get.chezmoi.io)" -- -b ~/.local/bin init --apply asavs &&
    . ~/.omp/shell.sh && cd ~ && omp
    ```
 
@@ -54,17 +54,18 @@ Donna and the managers hand work to subagents, their workers. Cheap models go fi
 
 ```mermaid
 flowchart TD
-    subgraph T["Whoever asks"]
-        direction LR
-        U[You] ~~~ D["Donna<br/>~/TODO.md"] ~~~ M["Manager<br/>project/TODO.md"]
-    end
-    L[(Leaderboard)]
     subgraph X["Subagents"]
         direction TB
         A@{ shape: procs, label: "Plans<br/>(slow)" } -->|"/prewalk"| B@{ shape: procs, label: "Builds<br/>(smol)" }
         B -->|"minor<br/>issue"| B
         B --->|"major issue"| S["Takes over<br/>(coder)"]
     end
+    L[(Leaderboard)]
+    subgraph T["Whoever asks"]
+        direction LR
+        U[You] ~~~ D["Donna<br/>~/TODO.md"] ~~~ M["Manager<br/>project/TODO.md"]
+    end
+    X -->|result| T
     T -->|qualitative| L
     L ~~~ X
     T -->|"TODO.md"| X
