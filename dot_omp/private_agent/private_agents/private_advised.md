@@ -1,6 +1,6 @@
 ---
 name: advised
-description: Consequential implementation for the secretary or a project lead when a second opinion justifies its cost. Not for routine work or independent comparisons.
+description: Consequential implementation for Donna or a project manager when a second opinion justifies its cost. Not for routine work or independent comparisons.
 model: "@slow"
 advisor: true
 memory: false

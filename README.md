@@ -35,7 +35,7 @@ It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](http
 Next time, just open Tern and type `omp`.
 
 > [!WARNING]
-> Donna and her agents can act as you on this computer, use up your model quota, and send parts of your chats to your model provider to build memory.
+> Donna and her agents run with tool prompts off by default (`approvalMode: yolo`), so they can act as you on this computer, use up your model quota, and send parts of your chats to your model provider to build memory. Run `omp config set tools.approvalMode write` if you want prompts before changes.
 
 ## How it works
 

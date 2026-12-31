@@ -1,36 +1,43 @@
 # Routing preferences only. Administrators supply model access separately.
 # Installed once. OMP saves its own settings here too, so updates leave this file alone.
 tools:
-  approvalMode: write
+  approvalMode: yolo
   restrictedFolders: ["~/.ssh", "~/.omp", "~/.config/tern", "~/.config/omp-gateway"]
 worktree:
   base: ~/.local/share/omp/worktrees
+modelProviderOrder:
+  - anthropic
+  - openai-codex
+  - opencode-go
+  - stencil
+  - cursor
 modelRoles:
-  # The first model you're signed in to wins, so one account is enough.
+  # The first model you're signed in to wins, so a single Stencil OMP Pass works out of the box.
   default: "@slow"
-  slow: anthropic/claude-opus-5-6:medium, openai-codex/gpt-6.3-astra:high, gemini-4-neon
+  slow: anthropic/claude-opus-5-6:medium, stencil/anthropic/claude-opus-5-6:medium, openai-codex/gpt-6.3-astra:high, stencil/openai/gpt-6.3-astra:high, stencil/google/gemini-4-neon:auto
   # Workers plan on slow, then prewalk to smol. coder takes over when smol gets it wrong.
   task: "@slow"
   # Full names here: the worker tool leaves @aliases out of the models it lists for a role.
-  smol: opencode-go/deepseek-v4.1-flash, anthropic/claude-sonnet-5-6, openai-codex/gpt-6.3-astra:low, gemini-3.5-flash
-  coder: openai-codex/gpt-6.3-astra:low, anthropic/claude-opus-5-6:medium, gemini-4-neon
-  tiny: "@smol"
-  commit: "@smol"
-  advisor: anthropic/claude-fable-5-2, @slow
+  smol: opencode-go/deepseek-v4.1-flash, stencil/deepseek/deepseek-v4.1-flash, anthropic/claude-sonnet-5-6, stencil/anthropic/claude-sonnet-5-6, openai-codex/gpt-6.3-astra:low, stencil/openai/gpt-6.3-astra:low, gemini-3.5-flash
+  coder: openai-codex/gpt-6.3-astra:low, stencil/openai/gpt-6.3-astra:low, anthropic/claude-opus-5-6:medium, stencil/anthropic/claude-opus-5-6:medium, stencil/google/gemini-4-neon:auto
+  tiny: opencode-go/gpt-6-luna:low, openai-codex/gpt-6-luna:low, stencil/openai/gpt-6-luna:low, @smol
+  commit: opencode-go/gpt-6-luna:low, openai-codex/gpt-6-luna:low, stencil/openai/gpt-6-luna:low, @smol
+  advisor: anthropic/claude-fable-5-2, stencil/anthropic/claude-fable-5-2, @slow
   plan: "@advisor"
-  vision: anthropic/claude-sonnet-5-6, @slow
-  neon: cursor/gemini-4-neon:auto
-  opus: anthropic/claude-opus-5-6:medium
-  astra: openai-codex/gpt-6.3-astra:low
-  terra: openai-codex/gpt-6.1-terra
-  sol: openai-codex/gpt-6.2-sol
-  deepseek: opencode-go/deepseek-v4.1-flash
+  vision: anthropic/claude-sonnet-5-6, stencil/anthropic/claude-sonnet-5-6, @slow
+  neon: stencil/google/gemini-4-neon:auto, cursor/gemini-4-neon:auto
+  opus: anthropic/claude-opus-5-6:medium, stencil/anthropic/claude-opus-5-6:medium
+  astra: openai-codex/gpt-6.3-astra:low, stencil/openai/gpt-6.3-astra:low
+  terra: openai-codex/gpt-6.1-terra, stencil/openai/gpt-6.1-terra
+  sol: openai-codex/gpt-6.2-sol, stencil/openai/gpt-6.2-sol
+  deepseek: opencode-go/deepseek-v4.1-flash, stencil/deepseek/deepseek-v4.1-flash
 enabledModels:
   - openai-codex/*
   - anthropic/*
   - opencode-go/*
+  - stencil/*
   - google*/*
-  # Reserve Cursor Other Models for Neon until Grok quota isolation is verified.
+  # Reserve Cursor Other Models for Neon; Cursor Grok can spill into that pool without a reserve policy.
   - cursor/gemini-4-neon
   - cursor/gemini-4-neon-1m
   - github-copilot/*
@@ -42,11 +49,28 @@ retry:
   usageAwareFallback: true
   # Write full model selectors in chains; @role aliases are ignored there.
   fallbackChains:
-    anthropic/*: ["openai-codex/gpt-6.3-astra:high"]
-    opencode-go/deepseek-v4.1-flash: ["anthropic/claude-sonnet-5-6", "openai-codex/gpt-6.3-astra:low"]
+    anthropic/*:
+      - stencil/anthropic/*
+      - openai-codex/gpt-6.3-astra:high
+    openai-codex/*:
+      - stencil/openai/*
+    opencode-go/deepseek-v4.1-flash:
+      - openai-codex/gpt-6.3-astra:low
+      - anthropic/claude-opus-5-6:medium
+      - stencil/deepseek/deepseek-v4.1-flash
+    stencil/google/gemini-4-neon:
+      - cursor/gemini-4-neon
+      - openai-codex/gpt-6.3-astra:high
+    opencode-go/gpt-6-luna:
+      - openai-codex/gpt-6-luna:low
+      - stencil/openai/gpt-6-luna:low
 advisor:
+  enabled: true
   reviewMode: agent-end
   syncBacklog: strict
+spotlight:
+  experiment:
+    enabled: true
 memory:
   backend: "off"
 autolearn:
