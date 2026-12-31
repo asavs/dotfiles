@@ -1,0 +1,112 @@
+#!/bin/bash
+# Opt-in Linux VM memory guard: prevents a runaway build or browser job from
+# freezing SSH/Tailscale access. Run explicitly on a Linux VM with sudo access.
+set -euo pipefail
+
+DRY_RUN=0
+if [ "${1:-}" = "--dry-run" ]; then
+  DRY_RUN=1
+elif [ "$#" -gt 0 ]; then
+  echo "Usage: harden-vm-memory [--dry-run]" >&2
+  exit 2
+fi
+
+if [ "$(uname -s)" != "Linux" ]; then
+  echo "harden-vm-memory: Linux systemd hosts only." >&2
+  exit 1
+fi
+
+TOTAL_MB="${TOTAL_MB_OVERRIDE:-$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)}"
+if [ -z "$TOTAL_MB" ] || [ "$TOTAL_MB" -lt 256 ]; then
+  echo "harden-vm-memory: could not read valid MemTotal (${TOTAL_MB}M)" >&2
+  exit 1
+fi
+
+clamp() {
+  local val="$1" lo="$2" hi="$3"
+  [ "$val" -lt "$lo" ] && val="$lo"
+  [ "$val" -gt "$hi" ] && val="$hi"
+  echo "$val"
+}
+
+ZRAM_MB=$(clamp $((TOTAL_MB / 3)) 512 4096)
+TERN_MEM_MB=$(clamp $((TOTAL_MB * 50 / 100)) 512 $((TOTAL_MB - 256)))
+TERN_SWAP_MB=$(clamp $((ZRAM_MB / 2)) 256 2048)
+BROWSER_MEM_MB=$(clamp $((TOTAL_MB * 33 / 100)) 384 $((TOTAL_MB - 256)))
+BROWSER_SWAP_MB=$(clamp $((ZRAM_MB / 4)) 128 1024)
+
+if [ "$TOTAL_MB" -ge 4096 ]; then
+  SLICE_MIN_MB=384; TS_MIN_MB=128; SSH_MIN_MB=64
+else
+  SLICE_MIN_MB=192; TS_MIN_MB=64; SSH_MIN_MB=32
+fi
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  printf 'total=%sM zram=%sM tern=%sM+%sM browser=%sM+%sM reserve=slice:%sM,tailscale:%sM,ssh:%sM\n' \
+    "$TOTAL_MB" "$ZRAM_MB" "$TERN_MEM_MB" "$TERN_SWAP_MB" "$BROWSER_MEM_MB" "$BROWSER_SWAP_MB" \
+    "$SLICE_MIN_MB" "$TS_MIN_MB" "$SSH_MIN_MB"
+  exit 0
+fi
+
+put() { sudo install -D -m 644 /dev/stdin "$1"; }
+
+# Compressed RAM as swap (works even on small VM disks).
+if command -v apt-get >/dev/null 2>&1; then
+  dpkg -s systemd-zram-generator >/dev/null 2>&1 ||
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q systemd-zram-generator
+fi
+put /etc/systemd/zram-generator.conf <<CONF
+[zram0]
+zram-size = ${ZRAM_MB}
+compression-algorithm = zstd
+CONF
+
+# Cap dedicated browser service if installed.
+if systemctl cat donna-browser.service >/dev/null 2>&1; then
+  put /etc/systemd/system/donna-browser.service.d/50-memory.conf <<CONF
+[Service]
+MemoryMax=${BROWSER_MEM_MB}M
+MemorySwapMax=${BROWSER_SWAP_MB}M
+CONF
+fi
+
+# Cap every agent and shell in Tern; kill the offender, not the whole service.
+mkdir -p "$HOME/.config/systemd/user/tern-remote.service.d"
+cat > "$HOME/.config/systemd/user/tern-remote.service.d/50-memory.conf" <<CONF
+[Service]
+MemoryMax=${TERN_MEM_MB}M
+MemorySwapMax=${TERN_SWAP_MB}M
+OOMPolicy=continue
+CONF
+
+# Keep SSH and Tailscale reachable under memory pressure.
+# A child's MemoryMin only counts if its parent slice sets one too.
+put /etc/systemd/system/system.slice.d/50-memory.conf <<CONF
+[Slice]
+MemoryMin=${SLICE_MIN_MB}M
+CONF
+# Not -1000: Tailscale SSH sessions inherit this and must stay killable.
+if systemctl cat tailscaled.service >/dev/null 2>&1; then
+  put /etc/systemd/system/tailscaled.service.d/50-memory.conf <<CONF
+[Service]
+MemoryMin=${TS_MIN_MB}M
+OOMScoreAdjust=-500
+CONF
+fi
+if systemctl cat ssh.service >/dev/null 2>&1; then
+  put /etc/systemd/system/ssh.service.d/50-memory.conf <<CONF
+[Service]
+MemoryMin=${SSH_MIN_MB}M
+CONF
+fi
+
+sudo systemctl daemon-reload
+systemctl --user daemon-reload 2>/dev/null || true
+sudo systemctl start systemd-zram-setup@zram0.service 2>/dev/null || true
+
+if command -v choom >/dev/null 2>&1 && systemctl is-active --quiet tailscaled 2>/dev/null; then
+  pid="$(systemctl show tailscaled -p MainPID --value)"
+  if [ -n "$pid" ] && [ "$pid" != "0" ]; then
+    sudo choom -n -500 -p "$pid"
+  fi
+fi

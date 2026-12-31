@@ -13,6 +13,8 @@
 !/private_dot_local/
 !/private_dot_local/private_bin/
 !/private_dot_local/private_bin/private_executable_lead
+!/private_dot_local/private_bin/private_executable_backup-workspace
+!/private_dot_local/private_bin/private_executable_harden-vm-memory
 !/dot_omp/
 !/dot_omp/private_config.yml
 !/dot_omp/private_lead.md

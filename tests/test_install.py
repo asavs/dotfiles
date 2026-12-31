@@ -13,8 +13,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 WORKERS = ('advised', 'research', 'researcher')
 REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'tests'}
+BIN_FILES = {'.local/bin/lead', '.local/bin/backup-workspace', '.local/bin/harden-vm-memory'}
 FILES = {
-    'AGENTS.md', '.local/bin/lead', '.omp/config.yml', '.omp/lead.md', '.omp/lead.yml',
+    'AGENTS.md', *BIN_FILES, '.omp/config.yml', '.omp/lead.md', '.omp/lead.yml',
     '.omp/agent/config.yml', '.omp/agent/RULES.md', '.omp/shell.sh', '.bashrc',
     *(f'.omp/agent/agents/{name}.md' for name in WORKERS),
 }
@@ -227,7 +228,7 @@ class InstallTests(InstalledHome):
         self.assert_install_paths()
         self.chez('verify')
         for name in DIRS | FILES:
-            mode = 0o700 if name in DIRS or name == '.local/bin/lead' else 0o600
+            mode = 0o700 if name in DIRS or name in BIN_FILES else 0o600
             self.assertEqual(stat.S_IMODE((self.home / name).stat().st_mode), mode, name)
         board = self.home / 'TODO.md'
         seed = self.source / 'create_private_TODO.md'
@@ -324,6 +325,8 @@ export default pi => pi.on('session_start', (_, ctx) => {
                            'lead': ['--config', self.home / '.omp/lead.yml']}.get(scope, [])
                 config = json.loads(self.tool('omp', 'config', 'list', '--json', *overlay, cwd=cwd))
                 self.assertEqual(config['modelRoles']['value']['default'], default)
+                self.assertEqual(config['tools.approvalMode']['value'], 'yolo')
+                self.assertIn('stencil/*', config['enabledModels']['value'])
                 self.assertEqual(config['task.isolation.enabled']['value'], lead)
                 # Donna and leads remember; ordinary checkouts stay opted out.
                 self.assertEqual(config['memory.backend']['value'], 'off' if scope == 'project' else 'local')

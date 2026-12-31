@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Back up the workspace to an initialized repository using RESTIC_* settings."""
+
+import os
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from contextlib import closing
+from pathlib import Path
+
+HOME = Path.home()
+OMP_FILES = ('sessions', 'blobs', 'memories', 'custom-session-files', 'agents',
+             'managed-skills', 'skills', 'history.db', 'agent.db', 'transcripts.db',
+             'config.yml', 'models.yml')
+EXCLUDE = {'.cache', 'cache', '__pycache__', '.pytest_cache', '.mypy_cache',
+           '.ruff_cache', 'node_modules', 'natives', 'logs', '.ssh', '.gnupg',
+           'browser-profiles', 'google-chrome', 'chromium', 'auth-broker.token',
+           'auth.json', 'credentials.json', '.env', '.netrc', 'models.db'}
+# Keep the schema, but never transfer credentials, opaque caches or account data.
+KEEP = {'settings', 'command_usage', 'hint_usage', 'model_usage', 'model_perf',
+        'schema_version', 'threads', 'stage1_outputs'}
+
+
+def database(src, dst):
+    # Even mode=ro may create sidecars for an idle WAL database. In that case
+    # reject a concurrent writer rather than taking a potentially stale image.
+    wal = Path(str(src) + '-wal')
+    before = src.stat()
+    idle = not wal.exists()
+    uri = src.as_uri() + ('?mode=ro&immutable=1' if idle else '?mode=ro')
+    with closing(sqlite3.connect(uri, uri=True)) as live, closing(sqlite3.connect(':memory:')) as db:
+        live.backup(db)
+        if idle and (wal.exists() or src.stat().st_mtime_ns != before.st_mtime_ns):
+            raise RuntimeError(f'database changed while opening: {src}')
+        tables = {name for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        if src.name == 'agent.db':
+            with db:
+                for name in sorted(tables - KEEP - {'sqlite_sequence'}, reverse=True):
+                    db.execute('DELETE FROM "' + name.replace('"', '""') + '"')
+        elif any(t.startswith('auth_') or 'secret' in t or 'credential' in t for t in tables):
+            raise RuntimeError(f'unexpected credential schema: {src}')
+        # Rebuild into a new file, excluding freelist pages and deleted cells.
+        db.execute('VACUUM INTO ?', (str(dst),))
+
+
+def copy(src, dst):
+    src, dst = Path(src), Path(dst)
+    with src.open('rb') as f:
+        sqlite = f.read(16) == b'SQLite format 3\0'
+    if sqlite:
+        # Versioned application fixtures include byte-exact, empty WALs.
+        if not fixture(src):
+            database(src, dst)
+            return
+    shutil.copy2(src, dst)
+    if src.suffix == '.jsonl' and 'sessions' in src.parts and dst.stat().st_size:
+        with dst.open('rb') as f:
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b'\n':
+                raise RuntimeError(f'incomplete session record: {src}')
+
+
+def fixture(src):
+    return ('Fixtures' in src.parts and src.suffix == '.store'
+            and Path(str(src) + '-wal').stat().st_size == 0)
+
+
+def tracked_bytecode(directory):
+    # Omitting a versioned artifact would introduce a worktree deletion.
+    if not any((p / '.git').exists() for p in directory.parents if p != HOME and HOME in p.parents):
+        return set()
+    files = subprocess.check_output(['git', '--no-optional-locks', '-C', directory,
+                                     'ls-files', '-z', '--', '*.pyc'])
+    return set(os.fsdecode(files).split('\0')) - {''}
+
+
+def ignore(directory, names):
+    directory = Path(directory)
+    # Git reflogs preserve stash history; session-local logs are tool artifacts.
+    if '.git' in directory.parts:
+        return set()
+    session = '.omp' in directory.parts and 'sessions' in directory.parts
+    if directory.name == '__pycache__':
+        return set(names) - tracked_bytecode(directory)
+    skip = EXCLUDE.intersection(names)
+    if '__pycache__' in skip and tracked_bytecode(directory / '__pycache__'):
+        skip.remove('__pycache__')
+    for name in names:
+        if session and name.endswith('.log'):
+            continue
+        if name.endswith(('.log', '.pyc', '-journal', '-wal', '-shm')):
+            if name.endswith(('.store-wal', '.store-shm')) and fixture(directory / name[:-4]):
+                continue
+            skip.add(name)
+    return skip
+
+
+def stage(root, rel):
+    src, dst = HOME / rel, root / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_symlink():
+        dst.symlink_to(os.readlink(src))
+    elif src.is_dir():
+        shutil.copytree(src, dst, symlinks=True, ignore=ignore, copy_function=copy)
+    else:
+        copy(src, dst)
+
+
+def main():
+    os.umask(0o077)
+    cache_dir = HOME / '.cache'
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='workspace-', dir=cache_dir) as tmp:
+        root = Path(tmp)
+        staged = set()
+        for rel in ('AGENTS.md', 'TODO.md', 'Projects', 'Research', 'dotfiles',
+                    '.local/share/chezmoi', '.config/chezmoi/chezmoi.toml',
+                    '.config/systemd/user', '.omp/stats.db'):
+            src = HOME / rel
+            if src.exists() or src.is_symlink():
+                stage(root, rel)
+                staged.add(rel)
+        if (HOME / 'dotfiles').is_symlink():
+            target = (HOME / 'dotfiles').resolve(strict=True).relative_to(HOME)
+            if str(target) not in staged:
+                stage(root, target)
+        agents = [HOME / '.omp/agent']
+        profiles = HOME / '.omp/profiles'
+        if profiles.exists():
+            agents.extend(p / 'agent' for p in profiles.iterdir() if (p / 'agent').is_dir())
+        for agent in agents:
+            for name in OMP_FILES:
+                path = agent / name
+                if path.exists():
+                    stage(root, path.relative_to(HOME))
+        subprocess.run(['restic', 'backup', '--tag', 'workspace', '--group-by', 'host,tags', '.'],
+                       cwd=root, check=True)
+
+
+if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    main()
