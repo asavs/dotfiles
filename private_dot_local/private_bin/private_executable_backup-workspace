@@ -58,8 +58,11 @@ def copy(src, dst):
     # Reuse document data on the same volume, after the database checks above.
     # The staging tree is private and read-only to restic. Never modify a link.
     if HOME / 'Documents' in src.parents and src.stat().st_dev == dst.parent.stat().st_dev:
-        os.link(src, dst, follow_symlinks=False)
-        return
+        try:
+            os.link(src, dst, follow_symlinks=False)
+            return
+        except OSError:
+            pass
     shutil.copy2(src, dst)
     if src.suffix == '.jsonl' and 'sessions' in src.parts and dst.stat().st_size:
         with dst.open('rb') as f:
