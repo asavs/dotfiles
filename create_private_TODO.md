@@ -18,6 +18,7 @@
 - [ ] Set up a free Oracle or Google Cloud VM from start to finish, including the account, Tailscale, OMP and Tern #dotfiles
 - [ ] Connect a local machine and an iPhone or iPad out of the box #dotfiles
 - [ ] Let managers prewalk: plan the work, hand it to a copy and stay free to talk #dotfiles
+- [ ] Explore a separate public biograph where anyone can contribute useful techniques. Start with new examples, not private pages or their history. #dotfiles
 
 ## Doing
 

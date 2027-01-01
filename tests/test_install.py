@@ -132,6 +132,36 @@ class ExistingBiographInstall(InstalledHome):
         self.chez('verify')
 
 
+class LinkedBiographInstall(InstalledHome):
+    def prepare_install(self):
+        self.other = self.tmp / 'outside'
+        self.other.mkdir()
+        (self.home / 'biograph').symlink_to(self.other)
+
+    def test_install_never_writes_through_a_link(self):
+        self.assertTrue((self.home / 'biograph').is_symlink())
+        self.assertEqual(list(self.other.iterdir()), [])
+
+
+class PersonalBiographInstall(InstalledHome):
+    def prepare_install(self):
+        self.tool('git', 'config', '--global', 'user.name', 'Local Author')
+        self.tool('git', 'config', '--global', 'user.email', 'author@example.org')
+        bio = self.home / 'biograph'
+        bio.mkdir(mode=0o700)
+        (bio / 'README.md').touch(mode=0o600)
+        (bio / 'AGENTS.md').symlink_to('missing.md')
+
+    def test_keep_personal_identity_empty_page_and_dangling_link(self):
+        bio = self.home / 'biograph'
+        self.chez('apply', '--error-on-conflict')
+        self.assertEqual((bio / 'README.md').read_bytes(), b'')
+        self.assertEqual(str((bio / 'AGENTS.md').readlink()), 'missing.md')
+        self.assertFalse((bio / 'missing.md').exists())
+        self.assertEqual(self.tool('git', 'config', 'user.name', cwd=bio).strip(), 'Local Author')
+        self.assertEqual(self.tool('git', 'config', 'user.email', cwd=bio).strip(), 'author@example.org')
+
+
 class BoardSymlinkInstall(InstalledHome):
     def prepare_install(self):
         target = self.home / 'my-board.md'
@@ -264,6 +294,12 @@ class InstallTests(InstalledHome):
             self.assertEqual(seeded.read_text(),
                              (self.source / f'private_biograph/create_private_{name}').read_text())
             self.assertEqual(stat.S_IMODE(seeded.stat().st_mode), 0o600)
+        # Biographer commits must succeed on a fresh account with no global Git identity.
+        self.tool('git', '-C', bio, 'add', 'README.md', 'AGENTS.md')
+        self.tool('git', '-C', bio, 'commit', '-q', '-m', 'Initial biograph seed')
+        self.assertEqual(self.tool('git', '-C', bio, 'log', '-1', '--format=%an <%ae>').strip(),
+                         'Biographer <biographer@localhost>')
+        self.assertFalse((self.home / '.gitconfig').exists())
         # Verify harden-vm-memory writes system-wide user drop-in and scales by RAM.
         harden_out = self.tool('bash', str(self.home / '.local/bin/harden-vm-memory'), '--dry-run',
                                TOTAL_MB_OVERRIDE='4096')

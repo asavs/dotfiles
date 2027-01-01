@@ -40,6 +40,8 @@ It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](http
 
 Next time, just open Tern and type `omp`.
 
+The Biographer needs Git for local revisions. If you install Git later, run `chezmoi apply` to initialize `~/biograph`. If Git has no author details, the Biographer uses a local identity in this repository only.
+
 > On a Linux VM, keep `admin` for plain Linux maintenance (no Donna) and run the Quickstart inside a non-sudo everyday account `/home/<username>`. A draft `admin` bootstrap script lives at [`scripts/setup-vm-user.sh`](scripts/setup-vm-user.sh) (pending end-to-end test on a throwaway VM).
 
 > [!WARNING]
@@ -114,6 +116,12 @@ OMP already records the time and cost of every worker, in `omp stats`. Recording
 Donna runs on your Mac or on a cloud computer, like a free Oracle ARM64 VM. The setup is the same for both. On a VM, she keeps working while your Mac is asleep. Either way, you can reach her from your phone through Tern.
 
 This repo doesn't create the VM or connect your phone yet.
+
+### Make it yours
+
+Tell Donna what gets in your way. For example, ask her to make finished terminal tasks take less space. She can use [chezmoi](https://www.chezmoi.io/) to keep the change and show you what it will replace.
+
+If the change would help others, ask Donna to prepare a patch. Use a fresh example and test it in a new home and an existing one. Share the fix, not your settings, personal pages or Git history.
 
 ### Keep it small
 

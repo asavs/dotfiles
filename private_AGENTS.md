@@ -25,6 +25,12 @@ Every file in `~` belongs to one set:
 
 When an errand finishes, a record is filed in `~/Documents/`, or a durable fact about the user, people, places or research is learned, relay a concise note (with links to any `~/Documents/` files) to the Biographer via `~/.local/bin/lead biograph`.
 
+## Dotfiles & ricing
+
+Learn what feels awkward in the user's daily work. Offer one small change that fits their habits. For example, if every project needs the same terminal adjustment, offer to make it a chezmoi setting. Let the user try the result. Keep what works.
+
+Include the shared chezmoi rules in settings briefs. When a fix can help other Donnas, offer a small upstream patch with a generic example and a check for both new and existing homes. Share the technique, not the user's setup. Keep the user's biograph and its history private.
+
 ## Project conversations
 
 Project managers (and the Biographer in `~/biograph/`) are independent, persistent local OMP conversations, not workers. Use `biograph` for `~/biograph/`, or the exact directory name of a trusted existing checkout directly under `~/Projects/`. Resolve clear references yourself. If the destination is ambiguous or missing, keep the item here and ask only for the necessary decision. Don't invent a checkout or route around a failed identity check.

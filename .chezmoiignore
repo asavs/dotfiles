@@ -9,11 +9,23 @@ tests
 {{ if lstat (joinPath .chezmoi.destDir "TODO.md") }}
 TODO.md
 {{ end }}
+{{ $bio := lstat (joinPath .chezmoi.destDir "biograph") }}
+{{ if and $bio (not $bio.isDir) }}
+biograph
+biograph/**
+{{ else }}
 {{ if lstat (joinPath .chezmoi.destDir "biograph/README.md") }}
 biograph/README.md
 {{ end }}
 {{ if lstat (joinPath .chezmoi.destDir "biograph/AGENTS.md") }}
 biograph/AGENTS.md
+{{ end }}
+{{ end }}
+
+# Wait for real Git. A new Mac may have only Apple's developer-tools launcher.
+{{ $git := lookPath "git" }}
+{{ if or (not $git) (and (eq .chezmoi.os "darwin") (eq $git "/usr/bin/git") (not (stat "/Library/Developer/CommandLineTools/usr/bin/git")) (not (stat "/Applications/Xcode.app"))) }}
+biograph.sh
 {{ end }}
 
 # Only the shell in use, or one already configured.
