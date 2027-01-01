@@ -62,7 +62,9 @@ You'll mostly talk to Donna. Talk to a manager when you're going hard on one pro
 
 ### Boards
 
-Every board is a `TODO.md` file, which Tern shows as a board. Donna keeps [the one in `~`](create_private_TODO.md) for your own life and anything that spans projects. Each manager keeps one in its project. You can edit any of them yourself.
+Donna keeps [your home board](create_private_TODO.md) in `~/TODO.md`. It shows personal commitments (`#personal`) and project goals (`#photo-journal`). Each manager keeps the steps in the project's `TODO.md`, with tags like `#design` or `#testing`. You can edit either board in Tern or as Markdown.
+
+For example, `- [ ] Launch the photo journal #photo-journal #urgent due:2027-04-30`. `#urgent` means it needs attention now. The due date is the deadline. Use either, both or neither.
 
 ### How work gets done
 

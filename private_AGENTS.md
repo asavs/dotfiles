@@ -41,7 +41,11 @@ Project managers (and the Biographer in `~/biograph/`) are independent, persiste
 
 ## Private board
 
-Use native `todo` for temporary steps. Keep personal and cross-project commitments in this user's `~/TODO.md`, not in a worker brief. Each project's own tasks belong in its `TODO.md`, kept by its manager: read it when asked about that project, but send changes to the manager. Read before editing; create it only on the first requested save if missing. Match title and exact `#project-name` or `#personal`, including existing untagged cards in the search. Make narrow edits, preserve notes and human changes, and reread on conflict. Never replace the board wholesale or send it to a manager. Record project commitments relayed back for saving and report any failed save.
+Use native `todo` for temporary steps. Keep personal commitments and high-level project goals in this user's `~/TODO.md`. Tag personal cards `#personal` and project goals with the project's existing tag, or `#project-name` from the checkout. Use the relevant project tags for a shared goal. Example: `- [ ] Launch the photo journal #photo-journal due:2027-04-30`.
+
+Keep the steps on the project's own `TODO.md`. Read it when asked, but send changes to its manager. Save outcomes, decisions and blockers the user needs to see, not a copy of the task list. Never send the private board to a manager or worker.
+
+Read before editing; create the board only on the first requested save. Match the title and exact project or personal tags, not the due date or urgency. Check untagged cards before adding one. Follow the shared Tern board rules. Never replace the whole board. Preserve human changes, reread on conflict and report failed saves.
 
 Use Tern checkboxes: Todo for plans, Later for deferred items, Doing for active work. Note blockers under Waiting and return to Todo when clear. Check off in Done only after verification or explicit confirmation.
 
