@@ -12,14 +12,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKERS = ('advised', 'research', 'researcher')
-REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'tests'}
+REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'scripts', 'tests'}
 BIN_FILES = {'.local/bin/lead', '.local/bin/backup-workspace', '.local/bin/harden-vm-memory'}
 FILES = {
     'AGENTS.md', *BIN_FILES, '.omp/config.yml', '.omp/lead.md', '.omp/lead.yml',
     '.omp/agent/config.yml', '.omp/agent/RULES.md', '.omp/shell.sh', '.bashrc',
     *(f'.omp/agent/agents/{name}.md' for name in WORKERS),
 }
-DIRS = {str(p) for file in FILES for p in Path(file).parents if p != Path('.')}
+DIRS = {str(p) for file in FILES for p in Path(file).parents if p != Path('.')} | {'biograph'}
 
 
 def deny_network():
@@ -107,6 +107,29 @@ class ExistingBoardInstall(InstalledHome):
 
 class EmptyBoardInstall(ExistingBoardInstall):
     contents = ''
+
+
+class ExistingBiographInstall(InstalledHome):
+    readme = '# Custom node 0\n'
+    agents = 'Custom biographer.\n'
+
+    def prepare_install(self):
+        bio = self.home / 'biograph'
+        bio.mkdir(mode=0o700)
+        (bio / 'README.md').write_text(self.readme)
+        (bio / 'README.md').chmod(0o640)
+        (bio / 'AGENTS.md').write_text(self.agents)
+        (bio / 'AGENTS.md').chmod(0o640)
+
+    def test_existing_biograph_not_modified(self):
+        bio = self.home / 'biograph'
+        self.assertEqual((bio / 'README.md').read_text(), self.readme)
+        self.assertEqual((bio / 'AGENTS.md').read_text(), self.agents)
+        self.assertEqual(stat.S_IMODE((bio / 'README.md').stat().st_mode), 0o640)
+        self.assertEqual(stat.S_IMODE((bio / 'AGENTS.md').stat().st_mode), 0o640)
+        self.assertTrue((bio / '.git').is_dir())
+        self.assertEqual(self.chez('status'), '')
+        self.chez('verify')
 
 
 class BoardSymlinkInstall(InstalledHome):
@@ -234,6 +257,24 @@ class InstallTests(InstalledHome):
         seed = self.source / 'create_private_TODO.md'
         self.assertEqual(board.read_text(), seed.read_text())
         self.assertEqual(stat.S_IMODE(board.stat().st_mode), 0o600)
+        bio = self.home / 'biograph'
+        self.assertTrue((bio / '.git').is_dir())
+        for name in ('README.md', 'AGENTS.md'):
+            seeded = bio / name
+            self.assertEqual(seeded.read_text(),
+                             (self.source / f'private_biograph/create_private_{name}').read_text())
+            self.assertEqual(stat.S_IMODE(seeded.stat().st_mode), 0o600)
+        # Verify harden-vm-memory writes system-wide user drop-in and scales by RAM.
+        harden_out = self.tool('bash', str(self.home / '.local/bin/harden-vm-memory'), '--dry-run',
+                               TOTAL_MB_OVERRIDE='4096')
+        self.assertIn('tern_dropin=/etc/systemd/user/tern-remote.service.d/50-memory.conf', harden_out)
+        # Verify setup-vm-user.sh dry-run accepts everyday usernames and refuses reserved/admin names.
+        setup_script = str(ROOT / 'scripts/setup-vm-user.sh')
+        setup_out = self.tool('sh', setup_script, '--dry-run', 'asa')
+        self.assertIn('user=asa home=/home/asa sudo=no', setup_out)
+        self.assertIn('/etc/systemd/user/tern-remote.service.d/50-memory.conf', setup_out)
+        for bad in ('admin', 'root', 'Asa', 'bad name'):
+            self.tool('sh', setup_script, '--dry-run', bad, expect=2)
 
         personal = ['.omp/agent/models.yml', '.omp/agent/sessions/local.jsonl']
         for name in personal:

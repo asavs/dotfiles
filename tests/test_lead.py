@@ -105,3 +105,25 @@ class LeadTests(InstalledHome):
         for slug in ('../sample', 'missing', 'link', 'plain', 'empty', 'broken', 'alias', 'sample/subdir'):
             with self.subTest(slug=slug):
                 self.assertEqual(self.lead(slug, expect=2), [])
+
+    def test_biograph_manager_root_and_refuse_symlink(self):
+        bio = self.home / 'biograph'
+        bio_sid = str(uuid.uuid5(uuid.NAMESPACE_URL, 'omp:lead:biograph'))
+        launch = ['new', 'tab', '--cwd', str(bio), '--', str(self.bin / 'omp'),
+                  '--cwd', str(bio), '--session-id', bio_sid,
+                  '--config', str(self.home / '.omp/lead.yml'),
+                  '--append-system-prompt', str(self.home / '.omp/lead.md')]
+        blocks = [{'id': 'original', 'focused': True}]
+        state = {'panes': [], 'sessions': [{'shown': True, 'tabs': [{'shown': True, 'blocks': blocks}]}]}
+        log = self.home / 'calls'
+        log.write_text('')
+        output = self.tool(sys.executable, '-I', '-B', self.bin / 'lead', 'biograph',
+                           PATH=str(self.bin), STATE=json.dumps(state), FAIL='')
+        self.assertIn(f'biograph: {bio} | session {bio_sid} | pane ', output)
+        self.assertEqual([json.loads(line) for line in log.read_text().splitlines()], [
+            INSPECT, launch, ['rename', 'new-pane', 'biograph'], ['focus', 'original']])
+        # Refuse symlinked ~/biograph.
+        moved = self.home / 'moved-biograph'
+        bio.rename(moved)
+        bio.symlink_to(moved)
+        self.assertEqual(self.lead('biograph', expect=2), [])

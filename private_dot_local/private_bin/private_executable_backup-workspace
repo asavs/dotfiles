@@ -116,9 +116,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix='workspace-', dir=cache_dir) as tmp:
         root = Path(tmp)
         staged = set()
-        for rel in ('AGENTS.md', 'TODO.md', 'Projects', 'Research', 'dotfiles',
-                    '.local/share/chezmoi', '.config/chezmoi/chezmoi.toml',
-                    '.config/systemd/user', '.omp/stats.db'):
+        for rel in ('AGENTS.md', 'TODO.md', 'biograph', 'Documents', 'Projects',
+                    'Research', 'dotfiles', '.local/share/chezmoi',
+                    '.config/chezmoi/chezmoi.toml', '.config/systemd/user',
+                    '.omp/stats.db'):
             src = HOME / rel
             if src.exists() or src.is_symlink():
                 stage(root, rel)

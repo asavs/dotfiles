@@ -42,18 +42,31 @@ else
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  printf 'total=%sM zram=%sM tern=%sM+%sM browser=%sM+%sM reserve=slice:%sM,tailscale:%sM,ssh:%sM\n' \
+  printf 'total=%sM zram=%sM tern=%sM+%sM tern_dropin=/etc/systemd/user/tern-remote.service.d/50-memory.conf browser=%sM+%sM reserve=slice:%sM,tailscale:%sM,ssh:%sM\n' \
     "$TOTAL_MB" "$ZRAM_MB" "$TERN_MEM_MB" "$TERN_SWAP_MB" "$BROWSER_MEM_MB" "$BROWSER_SWAP_MB" \
     "$SLICE_MIN_MB" "$TS_MIN_MB" "$SSH_MIN_MB"
   exit 0
 fi
 
-put() { sudo install -D -m 644 /dev/stdin "$1"; }
+put() {
+  if [ "$(id -u)" -eq 0 ]; then
+    install -D -m 644 /dev/stdin "$1"
+  else
+    sudo install -D -m 644 /dev/stdin "$1"
+  fi
+}
+run_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
 
 # Compressed RAM as swap (works even on small VM disks).
 if command -v apt-get >/dev/null 2>&1; then
   dpkg -s systemd-zram-generator >/dev/null 2>&1 ||
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q systemd-zram-generator
+    run_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -q systemd-zram-generator
 fi
 put /etc/systemd/zram-generator.conf <<CONF
 [zram0]
@@ -70,9 +83,8 @@ MemorySwapMax=${BROWSER_SWAP_MB}M
 CONF
 fi
 
-# Cap every agent and shell in Tern; kill the offender, not the whole service.
-mkdir -p "$HOME/.config/systemd/user/tern-remote.service.d"
-cat > "$HOME/.config/systemd/user/tern-remote.service.d/50-memory.conf" <<CONF
+# Cap every agent and shell in Tern for all user accounts; kill the offender, not the whole service.
+put /etc/systemd/user/tern-remote.service.d/50-memory.conf <<CONF
 [Service]
 MemoryMax=${TERN_MEM_MB}M
 MemorySwapMax=${TERN_SWAP_MB}M
@@ -100,13 +112,13 @@ MemoryMin=${SSH_MIN_MB}M
 CONF
 fi
 
-sudo systemctl daemon-reload
+run_root systemctl daemon-reload
 systemctl --user daemon-reload 2>/dev/null || true
-sudo systemctl start systemd-zram-setup@zram0.service 2>/dev/null || true
+run_root systemctl start systemd-zram-setup@zram0.service 2>/dev/null || true
 
 if command -v choom >/dev/null 2>&1 && systemctl is-active --quiet tailscaled 2>/dev/null; then
   pid="$(systemctl show tailscaled -p MainPID --value)"
   if [ -n "$pid" ] && [ "$pid" != "0" ]; then
-    sudo choom -n -500 -p "$pid"
+    run_root choom -n -500 -p "$pid"
   fi
 fi

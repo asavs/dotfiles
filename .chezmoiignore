@@ -2,11 +2,18 @@
 .gitignore
 README.md
 LICENSE
+scripts
 tests
 
 # create_ alone can change permissions, remove an empty file or replace a link.
 {{ if lstat (joinPath .chezmoi.destDir "TODO.md") }}
 TODO.md
+{{ end }}
+{{ if lstat (joinPath .chezmoi.destDir "biograph/README.md") }}
+biograph/README.md
+{{ end }}
+{{ if lstat (joinPath .chezmoi.destDir "biograph/AGENTS.md") }}
+biograph/AGENTS.md
 {{ end }}
 
 # Only the shell in use, or one already configured.

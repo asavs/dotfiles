@@ -7,7 +7,13 @@
 !/.chezmoiignore
 !/create_private_TODO.md
 !/private_AGENTS.md
+!/private_biograph/
+!/private_biograph/create_private_README.md
+!/private_biograph/create_private_AGENTS.md
+!/run_once_after_biograph.sh
 !/run_once_after_python.sh
+!/scripts/
+!/scripts/setup-vm-user.sh
 !/modify_dot_bashrc
 !/modify_dot_zshrc
 !/private_dot_local/

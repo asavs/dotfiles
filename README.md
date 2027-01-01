@@ -6,18 +6,26 @@ This is my approach to a human-friendly computer experience. Idiomatic use of Un
 ~/
 ├── AGENTS.md                Donna, your secretary
 ├── TODO.md                  what she's keeping track of
+├── Downloads/               incoming queue (meant to drain)
+├── Documents/               primary sources (PDFs, leases, tax forms, receipts)
+├── biograph/                your personal Wikipedia, rooted at you (node 0)
+│   ├── .git/                revision history
+│   ├── README.md            node 0: you and links outward
+│   └── AGENTS.md            Biographer (owns page structure and links)
+├── Projects/                active workstreams
+│   └── photo-journal/
+│       ├── .git/            the project's history
+│       ├── AGENTS.md        project manager's instructions
+│       └── TODO.md          what's left to do
 ├── .omp/                    her settings, models and helpers
-├── .local/share/chezmoi/    these dotfiles, a git repo
-└── Projects/
-    └── photo-journal/
-        ├── .git/            the project's history
-        ├── AGENTS.md        project manager's instructions
-        └── TODO.md          what's left to do
+└── .local/share/chezmoi/    these dotfiles, a git repo
 ```
 
 It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](https://github.com/stencil-hq/tern), and installs with [chezmoi](https://www.chezmoi.io/).
 
 ## Quickstart
+
+### On a Mac (or existing account)
 
 1. Get [Tern](https://stencil.so/tern) and open it.
 2. Paste this in. It installs OMP, gets these files and starts Donna. It's for a fresh account, so it stops if you already use chezmoi:
@@ -34,6 +42,16 @@ It runs on [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) and [Tern](http
 
 Next time, just open Tern and type `omp`.
 
+### On a fresh Linux VM (Oracle or Google Cloud)
+
+Keep `admin` for plain Linux maintenance (no Donna on `admin`). Paste this into `admin` to create your non-sudo everyday account `/home/<username>`, apply system-wide VM memory caps, and install Donna into `/home/<username>`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/asavs/dotfiles/main/scripts/setup-vm-user.sh | sudo sh -s -- <username>
+```
+
+Then connect as `<username>` in Tern (`tern remote attach <username>@<host>`) and type `omp`.
+
 > [!WARNING]
 > Donna and her agents run with tool prompts off by default (`approvalMode: yolo`), so they can act as you on this computer, use up your model quota, and send parts of your chats to your model provider to build memory. Run `omp config set tools.approvalMode write` if you want prompts before changes.
 
@@ -44,6 +62,7 @@ Next time, just open Tern and type `omp`.
 It's plain files and ordinary OMP sessions. OMP reads the instructions in the directory you start it in, so the directory decides who you're talking to.
 
 - **Donna** is OMP running in `~`, where [`AGENTS.md`](private_AGENTS.md) tells it to be your secretary.
+- **The Biographer** is OMP running in `~/biograph/`, where [`biograph/AGENTS.md`](private_biograph/create_private_AGENTS.md) maintains your personal Wikipedia rooted at [`biograph/README.md`](private_biograph/create_private_README.md) (node `0`).
 - **Managers** are OMP running in a project's directory. Each one reads that project's own `AGENTS.md` plus the [shared manager instructions](dot_omp/private_lead.md), and keeps one long-running conversation. Donna opens them in their own Tern tabs and sends them messages.
 - **Subagents** are temporary OMP workers that Donna and the managers start to do the work.
 

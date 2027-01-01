@@ -34,17 +34,17 @@ def main():
         parser.error('use the shared checkout name')
 
     home = Path.home()
-    projects = home / 'Projects'
-    requested = projects / slug
+    parent_dir = home if slug == 'biograph' else home / 'Projects'
+    requested = parent_dir / slug
     if requested.is_symlink():
         parser.error(f'no shared checkout at {requested}')
     try:
-        projects_root = projects.resolve(strict=True)
+        expected_parent = parent_dir.resolve(strict=True)
         root = requested.resolve(strict=True)
     except (OSError, RuntimeError):
         parser.error(f'no shared checkout at {requested}')
     metadata = root / '.git'
-    if (root.parent != projects_root or root.name != slug or metadata.is_symlink()
+    if (root.parent != expected_parent or root.name != slug or metadata.is_symlink()
             or not (metadata.is_dir() or metadata.is_file())):
         parser.error(f'no shared checkout at {requested}')
 
