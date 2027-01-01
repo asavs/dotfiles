@@ -76,7 +76,7 @@ memory:
 autolearn:
   enabled: false
 task:
-  # Exact pins support research checks and budgeted lead trials.
+  # Exact pins support research checks and direct comparisons without prewalk.
   perCallModel: "on"
   speculativeLaunch: false
   maxRecursionDepth: 2 # research → researcher

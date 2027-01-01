@@ -1,4 +1,4 @@
-# Loaded only by the project lead. Isolation still requires isolated: true per task.
+# Loaded only by the project manager. Isolation still requires isolated: true per task.
 modelRoles:
   default: "@neon, @slow"
 memory:

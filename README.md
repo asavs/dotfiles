@@ -66,7 +66,7 @@ Every board is a `TODO.md` file, which Tern shows as a board. Donna keeps [the o
 
 ### How work gets done
 
-Donna and the managers hand work to subagents, their workers. Cheap models go first: a strong model plans, then a cheaper one builds. OMP calls that handoff `/prewalk`, and I think it's the best thing in OMP. The names in parentheses are model roles, which [the config](dot_omp/private_agent/create_private_config.yml) maps to real models.
+Donna and the managers hand work to subagents, their workers. For a typical coding task, a strong model plans and a cheaper one builds. OMP calls that handoff `/prewalk`, and I think it's the best thing in OMP. The names in parentheses are model roles, which [the config](dot_omp/private_agent/create_private_config.yml) maps to real models.
 
 ```mermaid
 ---
@@ -100,8 +100,8 @@ flowchart TD
 ```
 
 - **Whoever asked is the judge.** Minor issues go back to the same worker. Major ones go to `coder`, a stronger model like Astra low.
-- **Workers can compete.** I call the number of workers on a task its arity. One is a normal handoff. With more, they all try, and you get back the best of what they made.
-- **The leaderboard keeps score.** The run gives the numbers, and whoever asked says whether it did what they wanted. Together they show which model to pick next time.
+- **Workers can compete.** I call the number of workers on a task its arity. One is a normal handoff. For a coding comparison, each worker gets the same brief and a separate copy of the project. They never repeat a real-world action. You decide whether to apply a result.
+- **The leaderboard is private.** OMP records time, tokens and cost in `omp stats`. For substantial work, whoever asked records a short verdict and the reason. Automatic scoring and model selection are still on the roadmap.
 
 What I care about is the cost of work I actually accept. A cheap model that needs three rounds of fixes isn't cheap:
 
@@ -109,7 +109,7 @@ $$
 \text{cost of accepted work} = \frac{\text{planning} + \text{doing} + \text{reviewing} + \text{fixing} + \text{escalating}}{\text{results accepted}}
 $$
 
-OMP already records the time and cost of every worker, in `omp stats`. Recording the verdict and picking models from the leaderboard aren't built yet. For now, [research](dot_omp/private_agent/private_agents/private_research.md) compares two models by default, and coding does only when you ask and set a spending limit.
+[Research](dot_omp/private_agent/private_agents/private_research.md) compares two models by default for questions that need several sources. For coding, Donna or a manager can compare workers within a standing budget you set. Otherwise, you must set a limit for that comparison. Without a budget or a limit, they use one worker.
 
 ### Where it runs
 

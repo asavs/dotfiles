@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open or focus a project lead in the current Tern desktop."""
+"""Open or focus a project manager in the current Tern desktop."""
 import argparse
 import fcntl
 import json
@@ -116,20 +116,20 @@ def main():
                 continue
             pane_id = pane.get('pane')
             if isinstance(pane_id, bool) or not isinstance(pane_id, (str, int)) or not str(pane_id).strip():
-                raise LeadError('matching lead pane has no usable pane id')
+                raise LeadError('matching manager pane has no usable pane id')
             cwd = pane.get('cwd')
             if not isinstance(cwd, str) or not os.path.isabs(cwd):
-                raise LeadError('lead has no absolute working directory; inspect its tab before sending work')
+                raise LeadError('manager has no absolute working directory; inspect its tab before sending work')
             try:
                 actual = Path(cwd).resolve(strict=True)
             except (OSError, RuntimeError) as exc:
-                raise LeadError('lead working directory is unavailable; inspect its tab before sending work') from exc
+                raise LeadError('manager working directory is unavailable; inspect its tab before sending work') from exc
             if actual != root:
-                raise LeadError('lead changed directories; inspect its tab before sending work')
+                raise LeadError('manager changed directories; inspect its tab before sending work')
             matches.append(str(pane_id).strip())
         matches = list(dict.fromkeys(matches))
         if len(matches) > 1:
-            raise LeadError('multiple live panes match this project lead; inspect its tab before sending work')
+            raise LeadError('multiple live panes match this project manager; inspect its tab before sending work')
         return matches[0] if matches else None
 
     def focused_target(state):
@@ -214,7 +214,7 @@ def main():
             try:
                 tern('focus', previous)
             except LeadError as error:
-                raise LeadError(f'{error}; new lead pane {pane} exists but previous focus was not restored') from error
+                raise LeadError(f'{error}; new manager pane {pane} exists but previous focus was not restored') from error
         print(f'{slug}: {root} | session {sid} | pane {pane}')
 
 
