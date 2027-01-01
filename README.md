@@ -68,42 +68,26 @@ For example, `- [ ] Launch the photo journal #photo-journal #urgent due:2027-04-
 
 ### How work gets done
 
-Donna and the managers hand work to subagents, their workers. For a typical coding task, a strong model plans and a cheaper one builds. OMP calls that handoff `/prewalk`, and I think it's the best thing in OMP. The names in parentheses are model roles, which [the config](dot_omp/private_agent/create_private_config.yml) maps to real models.
+You can keep talking to Donna while workers handle your requests. She passes the job once to [Arity](dot_omp/private_agent/private_agents/private_arity.md), a background OMP agent. It chooses models using your private track record for similar work, runs independent attempts in parallel and checks the results. I call the number of attempts the task's **arity**. Normally it's three.
 
 ```mermaid
----
-config:
-  layout: dagre
-  look: classic
-  flowchart:
-    minNodeWidth: 0
----
-flowchart TD
-    subgraph X["Subagents"]
-        direction LR
-        A@{ shape: procs, label: "Plans<br/>(slow)" } -->|"/prewalk"| B@{ shape: procs, label: "Builds<br/>(smol)" }
-        B --->|"major issue"| S["Takes over<br/>(coder)"]
-        B -->|"minor<br/>issue"| B
-    end
-    L[(Leaderboard)]
-    subgraph T["Whoever asks"]
-        direction LR
-        U[You] <--> D[Donna] <--> M[Manager]
-        U <--> M
-    end
-    J@{ shape: f-circ, label: " " }
-    X --- J
-    T --- J
-    J -->|qualitative| L
-    L ~~~ X
-    T -->|"TODO.md"| X
-    X -->|"quantitative:<br/>time, cost"| L
-    style J fill:#999,stroke:#999
+flowchart LR
+    U[You] <--> D[Donna or manager]
+    D -->|One request| R[Arity]
+    V[(Private results)] --> R
+    R --> A[Attempt A] & B[Attempt B] & C[Attempt C]
+    A & B & C --> J[Check results]
+    J -->|If authorized| E[One worker acts]
+    E -->|Verify| D
+    J -->|Answer or blocker| D
+    J --> V
 ```
 
-- **Whoever asked is the judge.** Minor issues go back to the same worker. Major ones go to `coder`, a stronger model like Astra low.
-- **Workers can compete.** I call the number of workers on a task its arity. One is a normal handoff. For a coding comparison, each worker gets the same brief and a separate copy of the project. They never repeat a real-world action. You decide whether to apply a result.
-- **The leaderboard is private.** OMP records time, tokens and cost in `omp stats`. For substantial work, whoever asked records a short verdict and the reason. Automatic scoring and model selection are still on the roadmap.
+For a meeting, one worker checks your calendar. [Candidates](dot_omp/private_agent/private_agents/private_candidate.md) get the available times and constraints, not your calendar. They propose times independently. If you asked for options, that's where it stops. If you asked Donna to book, one worker rechecks availability and sends one invitation.
+
+- **The person you asked stays available.** OMP runs a `task` batch in the background. `/prewalk` lets a planning model hand a worker's implementation to a cheaper model. It doesn't create another attempt. A full conversation fork isn't needed.
+- **Whoever assigned the work checks it.** For code, each implementation gets a separate checkout and the same checks. Nothing is applied automatically. If isolation isn't available, workers compare proposals instead.
+- **The leaderboard is private.** `omp stats` gathers usage from saved sessions, including subagents. Arity records verdicts with run IDs separately under `~/Research/`. The agent follows instructions, not a hard-coded scheduler or a security sandbox.
 
 What I care about is the cost of work I actually accept. A cheap model that needs three rounds of fixes isn't cheap:
 
@@ -111,7 +95,7 @@ $$
 \text{cost of accepted work} = \frac{\text{planning} + \text{doing} + \text{reviewing} + \text{fixing} + \text{escalating}}{\text{results accepted}}
 $$
 
-[Research](dot_omp/private_agent/private_agents/private_research.md) compares two models by default for questions that need several sources. For coding, Donna or a manager can compare workers within a standing budget you set. Otherwise, you must set a limit for that comparison. Without a budget or a limit, they use one worker.
+Model access and spending limits still apply. If only one model is available, a single result isn't a win against anyone. Competing code changes need separate checkouts and an approved budget. Otherwise Arity compares proposals and assigns implementation once. [Multi-source research](dot_omp/private_agent/private_agents/private_research.md) already compares two researchers; it runs once, not once per contender.
 
 ### Where it runs
 
@@ -136,7 +120,7 @@ None of this is finished yet. It's also on the [starter board](create_private_TO
 1. **Set up the cloud computer for you.** The AI helps you make an account, starts a free Oracle or Google Cloud VM and installs everything on it.
 2. **Connect your devices.** Your phone, tablet and computer reach Donna out of the box.
 3. **Log in with your face.** When a website needs a password, Apple Passwords asks for Face ID on your phone or a fingerprint on your Mac. I ask for a trade, it scans my face, and it's done.
-4. **Arity for anything.** Any number of agents on any kind of task, with the results deciding which models get used next.
+4. **Measure routing quality.** Check whether selecting models from past results improves cost per accepted task compared with a fixed lineup.
 5. **Managers that prewalk.** A manager plans the work, hands it to a copy of itself, and stays free to talk to you.
 
 [MIT license](LICENSE)

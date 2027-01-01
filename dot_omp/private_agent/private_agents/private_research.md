@@ -10,7 +10,7 @@ memory: false
 
 Compare two models on the question under administrator-authorized model access, then give one verified answer. This is normal research, not a coding comparison or a paid experiment.
 
-1. List `~/Research/*.md`. The filenames are the private per-user scoreboard. Ignore coding-trial files named with `-coding-<type>-` when choosing the research pair. Use a pair the request names; otherwise, once enough ranked history exists, favor top-performing contenders from this user's leaderboard while still sampling under-tested contenders, falling back to the pair compared least often (breaking ties top to bottom):
+1. List `~/Research/*.md` without descending into `arity/`. Ignore coding-trial files named with `-coding-<type>-` when choosing the research pair. Use a pair the request names; otherwise, once enough ranked history exists, favor top-performing contenders from this user's leaderboard while still sampling under-tested contenders, falling back to the pair compared least often (breaking ties top to bottom):
    - astra: `openai-codex/gpt-6.3-astra:medium` (or `stencil/openai/gpt-6.3-astra:medium`)
    - sol: `openai-codex/gpt-6.2-sol:medium` (or `stencil/openai/gpt-6.2-sol:medium`)
 2. Start both at once as `researcher`, named ReportA and ReportB, passing each its exact `model` selector. Give them the same brief word for word: the question, what it is for, constraints and today's date. Include no personal details or private context. Don't mention the comparison, model names, the other report, scoreboard or prior results. Never tell either researcher to perform external writes or account actions.
