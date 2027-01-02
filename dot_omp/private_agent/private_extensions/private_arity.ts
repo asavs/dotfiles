@@ -193,6 +193,11 @@ export async function expand(pi: ExtensionAPI, event: ToolCallEvent, ctx: Extens
   }))
   return {
     input: {...input, tasks: compare ? attempts : [item, ...attempts], wake: input.wake ?? 'all'},
-    additionalContext: `Verify ${attempts.length} ${mode} results against the same acceptance check. Never repeat a real action. Verdict key: ${key}-${id}.`,
+    additionalContext: [
+      `Review ${attempts.length} ${mode} attempts against the original intent. Read each history://<id> and deliverable; combine contributions, flag gaps and never repeat a real action.`,
+      compare ? 'Use the same acceptance check. Ties are valid.' : 'Grade the alternatives separately from the operator’s execution.',
+      `In ~/Research/arity/YYYY-MM-DD-${key}-${id}.md record verified attempts as: route <requested-selector> <actual-provider/model:effort> direct yes|no.`,
+      'Credit matching provider/model and concrete effort only (:auto or unspecified accepts any confirmed tier). OMP may omit its fallback flag on a matching settled direct run. Exclude fallbacks, uncertain attribution, bad briefs, missing deliverables and infrastructure failures; no means a fair check failed.',
+    ].join(' '),
   }
 }
