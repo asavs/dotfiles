@@ -102,18 +102,9 @@ Donna runs on your Mac or on a cloud computer, like a free Oracle ARM64 VM. The 
 
 This repo doesn't create the VM or connect your phone yet.
 
-An ordinary worker can use an existing computer when it needs something it can't do locally. No machines are enabled by default. To opt in, put an SSH alias, a **read-only** readiness check and the exact operations you permit in your private `~/.omp/inventory.yml`:
+Ask for the result, not a machine. A worker can usually answer “How’s the game going?” from the board and recent changes. If it needs a fresh Windows build, it can read `ssh://` in OMP to find a suitable computer, verify the workspace and tools, and use ordinary SSH within the approved scope.
 
-```yaml
-machines:
-  builder:
-    capabilities: [linux, git]
-    probe: 'test "$(uname -s)" = Linux && command -v git >/dev/null'
-    operations:
-      game-revision: 'git -C ~/Projects/game rev-parse --verify HEAD'
-```
-
-The worker can ask `compute` for ready resources or request `game-revision` with the capabilities it needs. It supplies neither a host nor shell code. Use only trusted commands with non-sensitive output: they run as the SSH account, not in a sandbox. Discovery probes matching entries in inventory order. Execution stops at the first ready match, even if the operation fails or the connection drops. Check the remote outcome before retrying. Keep jobs short (one minute, 64 KiB per output stream). This doesn't grant SSH access, rent machines or control a desktop.
+OMP lists existing OpenSSH aliases. To describe one, use the same alias as both name and host, for example `omp ssh add builder --scope user --host builder --desc "Windows, NVIDIA GPU, Tern"`. This adds a hint, not access or a guarantee that the computer is ready. No job catalogue is needed. A shell connection alone doesn't give a worker control of the signed-in desktop.
 
 ### Make it yours
 
