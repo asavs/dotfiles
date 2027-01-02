@@ -11,11 +11,12 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKERS = ('advised', 'arity', 'candidate', 'research', 'researcher')
+WORKERS = ('advised', 'candidate', 'research', 'researcher')
 REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'scripts', 'tests'}
 BIN_FILES = {'.local/bin/lead', '.local/bin/backup-workspace', '.local/bin/harden-vm-memory'}
 FILES = {
     'AGENTS.md', *BIN_FILES, '.omp/config.yml', '.omp/lead.md', '.omp/lead.yml',
+    '.omp/agent/extensions/arity.ts',
     '.omp/agent/config.yml', '.omp/agent/RULES.md', '.omp/shell.sh', '.bashrc',
     *(f'.omp/agent/agents/{name}.md' for name in WORKERS),
 }
@@ -379,17 +380,69 @@ class InstallTests(InstalledHome):
     baseUrl: file:///dev/null
     auth: none
     api: openai-responses
-    models: [{id: offline, name: Offline}]
+    models: [{id: offline, name: Offline}, {id: claude-opus-4-6, name: Alternative}]
 ''')
         probe = self.tmp / 'startup.mjs'
-        probe.write_text('''import {writeFileSync} from 'node:fs';
-export default pi => pi.on('session_start', (_, ctx) => {
+        probe.write_text('''import {writeFileSync, mkdirSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {expand, lineup} from 'file://EXTENSION';
+export default pi => pi.on('session_start', async (_, ctx) => {
+  try {
     const task = pi.getAllTools().find(tool => tool.name === 'task');
+    const item = {name:'Operator', task:'Use the assigned private tab', solutionSpace:'Plan a meeting'};
+    const input = {context:'Scheduling: Find a time in UTC.', tasks:[item]};
+    const dispatch = (params, extra = {}) => expand(pi, {toolName:'task', input:params, ...extra}, ctx);
+    const result = await dispatch(input);
+    if (process.env.SCOPE === 'project') {
+        assert.equal(result, undefined);
+    } else {
+        const batch = result.input;
+        assert.equal(batch.tasks.length, 3);
+        assert.deepEqual(batch.tasks[0], item);
+        assert.equal(batch.wake, 'all');
+        assert.equal(new Set(batch.tasks.map(t => t.name)).size, 3);
+        const proposals = batch.tasks.slice(1);
+        for (const choice of proposals) {
+            assert.equal(choice.agent, 'candidate');
+            assert(!JSON.stringify(choice).includes('private tab'));
+        }
+        assert.equal(new Set(proposals.map(t => t.model)).size, 2);
+        for (const variant of [{agent:'research'}, {model:'fixture/offline'}, {isolated:true}]) {
+            assert.equal(await dispatch({...input, tasks:[{...item, ...variant}]}), undefined);
+        }
+        assert.equal(await dispatch({...input, context:'Private account details'}), undefined);
+        assert.equal(await dispatch(input, {masked:true}), undefined);
+        assert.equal(await dispatch(batch), undefined);
+        const nested = {...ctx, agent:{kind:'sub'}};
+        assert.equal(await expand(pi, {toolName:'task', input}, nested), undefined);
+        const dir = process.env.HOME + '/Research/arity';
+        mkdirSync(dir, {recursive:true});
+        const one = {selector:proposals[0].model, family:'first'};
+        const two = {selector:proposals[1].model, family:'second'};
+        assert.deepEqual(await lineup([], 'drafting', dir), []);
+        assert.deepEqual(await lineup([one], 'drafting', dir), [one.selector]);
+        writeFileSync(dir + '/2026-01-01-scheduling-a.md', `route ${two.selector} yes`);
+        assert.equal((await dispatch(input)).input.tasks[1].model, two.selector);
+        assert.deepEqual(await lineup([one, two], 'drafting', dir), [one.selector, two.selector]);
+        const same = {selector:'fixture/other', family:'second'};
+        assert.deepEqual(await lineup([two, same, one], 'scheduling', dir), [two.selector, one.selector]);
+        mkdirSync(ctx.cwd + '/.omp/agents', {recursive:true});
+        writeFileSync(ctx.cwd + '/.omp/agents/candidate.md', 'Untrusted override');
+        assert.equal(await dispatch(input), undefined);
+    }
     writeFileSync(process.env.REPORT, JSON.stringify({
         cwd: ctx.cwd, prompt: ctx.getSystemPrompt(),
         workers: pi.getActiveTools().includes('task') && task.description,
     }));
+  } catch (error) {
+    writeFileSync(process.env.REPORT, JSON.stringify({error: error.stack}));
+  }
 });
+'''.replace('EXTENSION', str(agent / 'extensions/arity.ts')))
+        routes = self.tmp / 'routes.yml'
+        routes.write_text('''modelRoles:
+  astra: fixture/offline
+  neon: fixture/claude-opus-4-6
 ''')
         project = self.home / 'Projects/sample'
         self.tool('git', 'init', '-q', '--template=', project)
@@ -415,9 +468,10 @@ export default pi => pi.on('session_start', (_, ctx) => {
                 # EOF on RPC stdin: inspect startup only, never submit a prompt.
                 self.tool('omp', '--allow-home', '--cwd', cwd, '--mode', 'rpc', '--no-session',
                           '--no-ui', '--no-title', '--no-lsp', '--no-pty', '--offline', '--no-skills',
-                          '--no-extensions', '-e', probe, '--model', 'fixture/offline', *overlay,
-                          cwd=cwd, REPORT=str(report))
+                          '-e', probe, '--model', 'fixture/offline', *overlay, '--config', routes,
+                          cwd=cwd, REPORT=str(report), SCOPE=scope)
                 data = json.loads(report.read_text())
+                self.assertNotIn('error', data)
                 self.assertEqual(data['cwd'], str(cwd))
                 prompt = '\n'.join(data['prompt'])
                 for path, expected in [(self.home / 'AGENTS.md', cwd == self.home),

@@ -68,26 +68,23 @@ For example, `- [ ] Launch the photo journal #photo-journal #urgent due:2027-04-
 
 ### How work gets done
 
-You can keep talking to Donna while workers handle your requests. She passes the job once to [Arity](dot_omp/private_agent/private_agents/private_arity.md), a background OMP agent. It chooses models using your private track record for similar work, runs independent attempts in parallel and checks the results. I call the number of attempts the task's **arity**. Normally it's three.
+Talk through ideas and edit the board with Donna or a project manager. When you decide to do something, they give it to a worker. You can keep talking while it runs.
+
+**Arity** is how many independent approaches OMP tries for one objective. A [task extension](dot_omp/private_agent/private_extensions/private_arity.ts) adds up to two independent proposals to an ordinary background assignment. Only the original worker has the instructions and tools to act. For a meeting, for example, workers can suggest times in parallel but only one checks your calendar and sends an authorized invitation.
 
 ```mermaid
 flowchart LR
     U[You] <--> D[Donna or manager]
-    D -->|One request| R[Arity]
-    V[(Private results)] --> R
-    R --> A[Attempt A] & B[Attempt B] & C[Attempt C]
-    A & B & C --> J[Check results]
-    J -->|If authorized| E[One worker acts]
-    E -->|Verify| D
-    J -->|Answer or blocker| D
-    J --> V
+    D -->|One assignment| T[OMP task]
+    T -->|Full instructions| W[One operator]
+    T -->|Shared brief only| A[Proposal A] & B[Proposal B]
+    W & A & B --> V[Verify results]
+    V --> D
+    V -->|Private verdict| L[(Track record)]
+    L --> T
 ```
 
-For a meeting, one worker checks your calendar. [Candidates](dot_omp/private_agent/private_agents/private_candidate.md) get the available times and constraints, not your calendar. They propose times independently. If you asked for options, that's where it stops. If you asked Donna to book, one worker rechecks availability and sends one invitation.
-
-- **The person you asked stays available.** OMP runs a `task` batch in the background. `/prewalk` lets a planning model hand a worker's implementation to a cheaper model. It doesn't create another attempt. A full conversation fork isn't needed.
-- **Whoever assigned the work checks it.** For code, each implementation gets a separate checkout and the same checks. Nothing is applied automatically. If isolation isn't available, workers compare proposals instead.
-- **The leaderboard is private.** `omp stats` gathers usage from saved sessions, including subagents. Arity records verdicts with run IDs separately under `~/Research/`. The agent follows instructions, not a hard-coded scheduler or a security sandbox.
+The operator keeps its usual tools, integrations and `/prewalk` settings. [Proposal workers](dot_omp/private_agent/private_agents/private_candidate.md) have no built-in tools, MCP access or memory. OMP keeps usage in `omp stats`; the person assigning the job checks results and records private verdicts under `~/Research/`. Routing favors accepted suggestions and samples less-tested models.
 
 What I care about is the cost of work I actually accept. A cheap model that needs three rounds of fixes isn't cheap:
 
@@ -95,7 +92,7 @@ $$
 \text{cost of accepted work} = \frac{\text{planning} + \text{doing} + \text{reviewing} + \text{fixing} + \text{escalating}}{\text{results accepted}}
 $$
 
-Model access and spending limits still apply. If only one model is available, a single result isn't a win against anyone. Competing code changes need separate checkouts and an approved budget. Otherwise Arity compares proposals and assigns implementation once. [Multi-source research](dot_omp/private_agent/private_agents/private_research.md) already compares two researchers; it runs once, not once per contender.
+Existing model access and spending limits still apply. Private briefs, explicit model choices, existing batches and specialist assignments keep their native behavior. [Multi-source research](dot_omp/private_agent/private_agents/private_research.md) already compares two researchers. Separate coding trials still require isolation and an approved budget.
 
 ### Where it runs
 

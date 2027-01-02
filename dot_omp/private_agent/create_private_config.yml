@@ -79,7 +79,7 @@ task:
   # Exact pins support research checks and direct comparisons without prewalk.
   perCallModel: "on"
   speculativeLaunch: false
-  maxRecursionDepth: 2 # arity → candidate/operator, research → researcher
+  maxRecursionDepth: 2 # research → researcher
   agentModelOverrides:
     sonic: "@smol"
     security-reviewer: "@slow"

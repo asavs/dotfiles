@@ -31,7 +31,8 @@
 !/dot_omp/private_agent/private_RULES.md
 !/dot_omp/private_agent/private_agents/
 !/dot_omp/private_agent/private_agents/private_advised.md
-!/dot_omp/private_agent/private_agents/private_arity.md
+!/dot_omp/private_agent/private_extensions/
+!/dot_omp/private_agent/private_extensions/private_arity.ts
 !/dot_omp/private_agent/private_agents/private_candidate.md
 !/dot_omp/private_agent/private_agents/private_research.md
 !/dot_omp/private_agent/private_agents/private_researcher.md
