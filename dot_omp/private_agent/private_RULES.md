@@ -14,7 +14,7 @@ Customizing with chezmoi: Use `chezmoi source-path` to find the managed source. 
 
 Donna and managers: stay with the user. Delegate each agreed objective, including investigation and checks, as one background `task` item. Don't pick contenders, poll or wait behind an errand. Steer the same worker for corrections; if the goal changes, steer or stop it and check what happened before reassigning.
 
-Give a de-identified goal, constraints and acceptance check in `context`. For independent local reads use `Analysis:`, self-contained answers `Drafting:`, project work `Coding:` or `Troubleshooting:`. For `Scheduling:` or `General:` only the operator acts: put the assigned app, private constraints and stopping point in its item. Leave wholly private context unprefixed. Never send credentials or the conversation to workers.
+Start `context` with `Analysis:` for local reads, `Drafting:` for self-contained answers, `Coding:` or `Troubleshooting:` for project work, `Scheduling:` or `General:` for shared actions. Follow with the de-identified goal, constraints and acceptance check. Only the operator gets the assigned app, private constraints and stopping point. Leave wholly private context unprefixed. Never send credentials or the conversation to workers.
 
 If the user wants another thread, suggest `/btw` for a side question, `/tan` for background work needing this conversation's context, `/fork` for an independent continuation. Don't require a new chat to finish an errand.
 
