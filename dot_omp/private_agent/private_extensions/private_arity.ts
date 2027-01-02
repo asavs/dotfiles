@@ -1,21 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { existsSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from '@oh-my-pi/pi-coding-agent'
 
-// Only the original task may operate the computer. Its item, tools, model and
-// prewalk are untouched. Context is the common brief; item details stay private.
 const roles = ['astra', 'neon', 'deepseek', 'sol', 'opus', 'terra']
 const suffix = /:(?:off|minimal|low|medium|high|xhigh|auto)$/
 type Route = { selector: string; family: string }
 
-// Read only the routing rows of recent, local verdicts. No history is a normal
-// cold start. Old free-form notes and unranked results carry no weight.
-export async function lineup(routes: Route[], kind: string, dir: string) {
+// Evidence is specific to both the task and the work done. A good proposal
+// isn't a successful patch. Unranked attempts have no routing row.
+export async function lineup(routes: Route[], kind: string, dir: string, count = 2) {
   const scores = new Map(routes.map(({ selector }) => [selector, { yes: 0, n: 0 }]))
-  const files = await readdir(dir, { withFileTypes: true }).catch((e) => {
+  const files = await readdir(dir, { withFileTypes: true }).catch(e => {
     if (e.code === 'ENOENT') return []
     throw e
   })
@@ -32,62 +30,148 @@ export async function lineup(routes: Route[], kind: string, dir: string) {
       if (verdict === 'yes') score.yes++
     }
   }
-  const ranked = routes.map(route => {
+  const pool = routes.map(route => {
     const {yes, n} = scores.get(route.selector)!
     return {...route, n, rate: (yes + 1) / (n + 2)}
   }).sort((a, b) => b.rate - a.rate)
-  const [best, ...rest] = ranked
-  if (!best) return []
-  rest.sort((a, b) => a.n - b.n || b.rate - a.rate)
-  const other = rest.find(r => r.family !== best.family) ?? rest[0]
-  return other ? [best.selector, other.selector] : [best.selector]
+  const selected: string[] = []
+  const families = new Set<string>()
+  while (pool.length && selected.length < count) {
+    if (selected.length === count - 1) pool.sort((a, b) => a.n - b.n || b.rate - a.rate)
+    const next = pool.findIndex(r => !families.has(r.family))
+    const [r] = pool.splice(Math.max(0, next), 1)
+    families.add(r.family)
+    selected.push(r.selector)
+  }
+  return selected
+}
+
+// Isolated checkouts separate files, not network, accounts or shell effects.
+// Restrict trial writers further, including symlinked destinations and URIs.
+export function localEdit(cwd: string, path: string) {
+  if (!path || path.includes(':') || path.startsWith('~') || path.split(/[\\/]/).includes('..')) return false
+  const rel = relative(cwd, resolve(cwd, path))
+  if (!rel || isAbsolute(rel)) return false
+  let target = realpathSync(cwd)
+  for (const part of rel.split(/[\\/]/)) {
+    if (part === '..' || ['.git', '.omp'].includes(part.toLowerCase())) return false
+    target = join(target, part)
+    const stat = lstatSync(target, {throwIfNoEntry:false})
+    if (stat?.isSymbolicLink() || stat?.isFile() && stat.nlink > 1) return false
+  }
+  return true
 }
 
 export default function arity(pi: ExtensionAPI) {
-  pi.on('tool_call', (event, ctx) => expand(pi, event, ctx))
+  // Keep only routing metadata. Preflight sees the same exact pins as the
+  // approval UI. Never switch providers or invent a selector after approval.
+  const pending = new Map<string, Map<number, {agent: string; model: string}>>()
+  pi.on('tool_call', async (event, ctx) => {
+    const result = await expand(pi, event, ctx)
+    if (!result?.input) return result
+    const slots = new Map<number, {agent: string; model: string}>()
+    result.input.tasks.forEach((item, i) => {
+      if (typeof item.model === 'string' && typeof item.agent === 'string') slots.set(i, {agent:item.agent, model:item.model})
+    })
+    // A cancelled approval may never issue a spawn or a result.
+    if (pending.size >= 128) pending.delete(pending.keys().next().value!)
+    pending.set(event.toolCallId, slots)
+    return result
+  })
+  pi.on('before_subagent_spawn', event => {
+    if (event.invocationKind !== 'task' || !event.parentToolCallId || event.itemIndex === undefined) return
+    const slots = pending.get(event.parentToolCallId)
+    const slot = slots?.get(event.itemIndex)
+    if (!slots || !slot) return
+    slots.delete(event.itemIndex)
+    if (!slots.size) pending.delete(event.parentToolCallId)
+    if (slot.agent !== event.agent || !event.patterns.includes(slot.model))
+      return {block: true, reason: 'Task changed after model selection.'}
+    return {model: slot.model, note: 'Independent attempt'}
+  })
+  pi.on('tool_call_final', (event, ctx) => {
+    if (ctx.agent.kind !== 'sub') return
+    const trial = ctx.agent.name === 'patch-trial'
+    if (!trial && !(ctx.agent.name === 'scout' && /ArityRead[0-9a-f]{12}/.test(ctx.agent.id))) return
+    if (event.toolName === 'yield') return
+    if (['read', 'grep', 'glob', 'ast_grep'].includes(event.toolName)) {
+      const input = event.input
+      if (input && typeof input === 'object' && (!('path' in input) ||
+          typeof input.path === 'string' && !input.path.includes('://'))) return
+    }
+    if (trial && (event.toolName === 'edit' || event.toolName === 'write')) {
+      const input = event.input as {paths?: string[]; path?: string}
+      const paths = input.paths ?? [input.path ?? '']
+      if (paths.length && paths.every(p => localEdit(ctx.cwd, p))) return
+    }
+    return {block: true, reason: 'Trial workers may inspect files and edit only their own isolated patch.'}
+  })
 }
 
 export async function expand(pi: ExtensionAPI, event: ToolCallEvent, ctx: ExtensionContext) {
-    if (event.toolName !== 'task' || event.masked || ctx.agent.kind !== 'main') return
-    const input = event.input as { context?: string; tasks?: Record<string, unknown>[]; wake?: string }
-    const item = input.tasks?.[0]
-    if (!item || input.tasks?.length !== 1 || item.agent && item.agent !== 'task' ||
-        item.model || item.isolated || item.steps || item.tools || item.outputSchema || !item.task) return
-    const prompt = ctx.getSystemPrompt()
-    if (!prompt.some(p => p.includes('<!-- donna:manager -->')) &&
-        !([homedir(), join(homedir(), 'Projects')].includes(ctx.cwd) &&
-          prompt.some(p => p.includes('<!-- donna:secretary -->')))) return
-    const kind = /^(scheduling|drafting|analysis|troubleshooting|coding|general):\s*\S/i.exec(input.context?.trim() ?? '')?.[1].toLowerCase()
-    if (!kind || ctx.sessionModes?.getState().plan === 'active') return
-    // A project definition would shadow the user's tool-less candidate.
-    if (existsSync(join(ctx.cwd, '.omp/agents/candidate.md'))) return
-    // Use the host's roles, not a project's own provider choices. Only request
-    // exact selectors advertised by the active tool; native preflight is final.
-    const task = pi.getAllTools().find(tool => tool.name === 'task')
-    if (!task?.description.includes('`candidate`')) return
-    const grants = pi.pi.settings.grantAuthority().getModelRoles()
-    const models = new Map(ctx.models.list().map(m => [`${m.provider}/${m.id}`, m]))
-    const routes: Route[] = []
-    for (const role of roles) {
-      const patterns = grants[role]?.split(',').map(s => s.trim()) ?? []
-      const selector = patterns.find(s => models.has(s.replace(suffix, '')) && task.description.includes('`' + s + '`'))
-      if (!selector || routes.some(r => r.selector === selector)) continue
-      const model = models.get(selector.replace(suffix, ''))!
-      routes.push({ selector, family: ctx.models.family(model) })
-    }
-    if (!routes.length) return
-    // Keep the operator's normal route; prefer other families for proposals.
-    const operator = ctx.models.resolve('@task')
-    const alternatives = operator ? routes.filter(r => r.family !== ctx.models.family(operator)) : routes
-    const selected = await lineup(alternatives.length >= 2 ? alternatives : routes, kind, join(homedir(), 'Research', 'arity'))
-    const id = randomUUID().replaceAll('-', '').slice(0, 12)
-    const proposals = selected.map((model, i) => ({
-      agent: 'candidate', model, name: `Option${id}${i}`,
-      task: 'Propose the best answer to the shared brief. Check the constraints and flag what is unknown. Do not act.',
-      solutionSpace: 'Independent proposal using only the supplied facts.',
-    }))
-    return {
-      input: { ...input, tasks: [item, ...proposals], wake: input.wake ?? 'all' },
-      additionalContext: `One operator, ${proposals.length} independent proposals. Verify the result against the brief. Never repeat the action. Verdict key: ${kind}-${id}.`,
-    }
+  if (event.toolName !== 'task') return
+  const input = event.input as {context?: string; tasks?: Record<string, unknown>[]; wake?: string}
+  const item = input.tasks?.[0]
+  if (ctx.agent.kind !== 'main') {
+    if (input.tasks?.some(t => t.agent === 'patch-trial')) return {block:true, reason:'Only a manager may start a patch trial.'}
+    return
+  }
+  const task = pi.getAllTools().find(tool => tool.name === 'task')
+  const prompt = ctx.getSystemPrompt()
+  const manager = prompt.some(p => p.includes('<!-- donna:manager -->'))
+  const retained = task?.description.includes('changes retained, not applied.')
+  if (input.tasks?.some(t => t.agent === 'patch-trial' && (!manager || !retained || t.isolated !== true)))
+    return {block:true, reason:'Patch trials require a manager and non-applying isolation.'}
+  if (event.masked || !item || input.tasks?.length !== 1 || item.model || item.steps || item.tools || item.outputSchema || !item.task) return
+  if (!manager && !([homedir(), join(homedir(), 'Projects')].includes(ctx.cwd) &&
+      prompt.some(p => p.includes('<!-- donna:secretary -->')))) return
+  const kind = /^(scheduling|drafting|analysis|troubleshooting|coding|general):\s*\S/i.exec(input.context?.trim() ?? '')?.[1].toLowerCase()
+  if (!kind || ctx.sessionModes?.getState().plan === 'active') return
+  const ordinary = !item.agent || item.agent === 'task'
+  // Isolation is the native signal for an authorized implementation trial.
+  // Never infer permission to edit three copies from a topic label alone.
+  const patch = item.agent === 'patch-trial' || (ordinary && kind === 'coding' && item.isolated === true)
+  if (patch && (!manager || !retained)) return {block:true, reason:'No retained worktrees available.'}
+  if (item.isolated && !patch) return
+  const read = item.agent === 'scout' || (ordinary && kind === 'analysis')
+  const draft = item.agent === 'candidate' || (ordinary && kind === 'drafting')
+  if (!patch && !read && !draft && !ordinary) return
+  const inspect = read || (manager && ordinary && !patch && (kind === 'coding' || kind === 'troubleshooting'))
+  const agent = patch ? 'patch-trial' : inspect ? 'scout' : 'candidate'
+  if (!task?.description.includes('`' + agent + '`') || existsSync(join(ctx.cwd, `.omp/agents/${agent}.md`))) {
+    if (patch) return {block:true, reason:'Restricted patch worker unavailable or shadowed.'}
+    return
+  }
+  const grants = pi.pi.settings.grantAuthority().getModelRoles()
+  const models = new Map(ctx.models.list().map(m => [`${m.provider}/${m.id}`, m]))
+  const routes: Route[] = []
+  for (const role of roles) {
+    const patterns = grants[role]?.split(',').map(s => s.trim()) ?? []
+    const selector = patterns.find(s => models.has(s.replace(suffix, '')) && task.description.includes('`' + s + '`'))
+    if (!selector || routes.some(r => r.selector === selector)) continue
+    routes.push({selector, family: ctx.models.family(models.get(selector.replace(suffix, ''))!)})
+  }
+  if (!routes.length) {
+    if (patch) return {block:true, reason:'No eligible patch models available.'}
+    return
+  }
+  const mode = patch ? 'patch' : read ? 'read' : draft ? 'answer' : inspect ? 'review' : 'proposal'
+  const compare = patch || read || draft
+  const operator = !compare && ctx.models.resolve('@task')
+  const alternatives = operator ? routes.filter(r => r.family !== ctx.models.family(operator)) : routes
+  const key = `${mode}-${kind}`
+  const selected = await lineup(alternatives.length >= 2 ? alternatives : routes, key, join(homedir(), 'Research', 'arity'), compare ? 3 : 2)
+  const id = randomUUID().replaceAll('-', '').slice(0, 12)
+  const attempts = selected.map((model, i) => ({
+    ...compare ? item : {
+      task: inspect ? 'Inspect local source for the shared objective. Report the relevant paths, evidence, and likely fix. Do not modify anything.'
+        : 'Propose the best answer to the shared brief. Check constraints and flag unknowns. Do not act.',
+      solutionSpace: 'Independent assessment of the shared brief.',
+    },
+    agent, model, name: `${inspect ? 'ArityRead' : 'Option'}${id}${i}`,
+  }))
+  return {
+    input: {...input, tasks: compare ? attempts : [item, ...attempts], wake: input.wake ?? 'all'},
+    additionalContext: `Verify ${attempts.length} ${mode} results against the same acceptance check. Never repeat a real action. Verdict key: ${key}-${id}.`,
+  }
 }

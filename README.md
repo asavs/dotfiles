@@ -70,21 +70,21 @@ For example, `- [ ] Launch the photo journal #photo-journal #urgent due:2027-04-
 
 Talk through ideas and edit the board with Donna or a project manager. When you decide to do something, they give it to a worker. You can keep talking while it runs.
 
-**Arity** is how many independent approaches OMP tries for one objective. A [task extension](dot_omp/private_agent/private_extensions/private_arity.ts) adds up to two independent proposals to an ordinary background assignment. Only the original worker has the instructions and tools to act. For a meeting, for example, workers can suggest times in parallel but only one checks your calendar and sends an authorized invitation.
+**Arity** is how many independent attempts OMP makes at one objective. The [task extension](dot_omp/private_agent/private_extensions/private_arity.ts) selects up to three models. For an investigation each reads the files. For a draft each writes a complete answer. For an authorized coding trial each works in a separate checkout, and no patch is applied automatically. For a meeting only one worker opens your calendar and sends the authorized invitation; the others get just the shared brief.
 
 ```mermaid
 flowchart LR
     U[You] <--> D[Donna or manager]
     D -->|One assignment| T[OMP task]
-    T -->|Full instructions| W[One operator]
-    T -->|Shared brief only| A[Proposal A] & B[Proposal B]
-    W & A & B --> V[Verify results]
+    T -->|Independent work| W[Up to three results]
+    T -->|Shared account| A[One operator plus proposals]
+    W & A --> V[Verify results]
     V --> D
     V -->|Private verdict| L[(Track record)]
     L --> T
 ```
 
-The operator keeps its usual tools, integrations and `/prewalk` settings. [Proposal workers](dot_omp/private_agent/private_agents/private_candidate.md) have no built-in tools, MCP access or memory. OMP keeps usage in `omp stats`; the person assigning the job checks results and records private verdicts under `~/Research/`. Routing favors accepted suggestions and samples less-tested models.
+The operator keeps its usual tools, integrations and `/prewalk` settings. OMP keeps usage in `omp stats`. Whoever assigned the work checks results and records private verdicts in `~/Research/`. Routing favors accepted work and samples less-tested models. A good suggestion doesn't count as a successful implementation.
 
 What I care about is the cost of work I actually accept. A cheap model that needs three rounds of fixes isn't cheap:
 
@@ -92,7 +92,7 @@ $$
 \text{cost of accepted work} = \frac{\text{planning} + \text{doing} + \text{reviewing} + \text{fixing} + \text{escalating}}{\text{results accepted}}
 $$
 
-Existing model access and spending limits still apply. Private briefs, explicit model choices, existing batches and specialist assignments keep their native behavior. [Multi-source research](dot_omp/private_agent/private_agents/private_research.md) already compares two researchers. Separate coding trials still require isolation and an approved budget.
+Existing model access and spending limits still apply. Private briefs, explicit model choices and existing batches keep their native behavior. [Multi-source research](dot_omp/private_agent/private_agents/private_research.md) already compares two researchers. Coding trials require non-applying isolation and an approved budget. Run identical checks on the patches before accepting one.
 
 ### Where it runs
 

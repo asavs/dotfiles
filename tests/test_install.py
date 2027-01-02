@@ -11,7 +11,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKERS = ('advised', 'candidate', 'research', 'researcher')
+WORKERS = ('advised', 'candidate', 'patch-trial', 'research', 'researcher')
 REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'scripts', 'tests'}
 BIN_FILES = {'.local/bin/lead', '.local/bin/backup-workspace', '.local/bin/harden-vm-memory'}
 FILES = {
@@ -380,12 +380,12 @@ class InstallTests(InstalledHome):
     baseUrl: file:///dev/null
     auth: none
     api: openai-responses
-    models: [{id: offline, name: Offline}, {id: claude-opus-4-6, name: Alternative}]
+    models: [{id: offline, name: Offline}, {id: claude-opus-4-6, name: Alternative}, {id: gemini-3-flash, name: Third}]
 ''')
         probe = self.tmp / 'startup.mjs'
-        probe.write_text('''import {writeFileSync, mkdirSync} from 'node:fs';
+        probe.write_text('''import {writeFileSync, mkdirSync, symlinkSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {expand, lineup} from 'file://EXTENSION';
+import {expand, lineup, localEdit} from 'file://EXTENSION';
 export default pi => pi.on('session_start', async (_, ctx) => {
   try {
     const task = pi.getAllTools().find(tool => tool.name === 'task');
@@ -421,11 +421,51 @@ export default pi => pi.on('session_start', async (_, ctx) => {
         const two = {selector:proposals[1].model, family:'second'};
         assert.deepEqual(await lineup([], 'drafting', dir), []);
         assert.deepEqual(await lineup([one], 'drafting', dir), [one.selector]);
-        writeFileSync(dir + '/2026-01-01-scheduling-a.md', `route ${two.selector} yes`);
+        writeFileSync(dir + '/2026-01-01-proposal-scheduling-a.md', `route ${two.selector} yes`);
         assert.equal((await dispatch(input)).input.tasks[1].model, two.selector);
-        assert.deepEqual(await lineup([one, two], 'drafting', dir), [one.selector, two.selector]);
+        assert.deepEqual(await lineup([one, two], 'read-scheduling', dir), [one.selector, two.selector]);
         const same = {selector:'fixture/other', family:'second'};
-        assert.deepEqual(await lineup([two, same, one], 'scheduling', dir), [two.selector, one.selector]);
+        assert.deepEqual(await lineup([two, same, one], 'proposal-scheduling', dir), [two.selector, one.selector]);
+        for (const agent of ['scout','candidate','patch-trial']) {
+            const objective = {agent,task:'Find the first mismatch in sample.csv',solutionSpace:'One answer'};
+            if (agent === 'patch-trial') {
+                assert.equal((await dispatch({...input, tasks:[objective]})).block, true);
+                objective.isolated = true;
+            }
+            const run = await dispatch({context:'Analysis: reconcile sample.csv', tasks:[objective]});
+            if (agent === 'patch-trial' && process.env.SCOPE !== 'lead') {
+                assert.equal(run.block, true);
+                continue;
+            }
+            assert.equal(run.input.tasks.length, 3);
+            assert.equal(new Set(run.input.tasks.map(t => t.model)).size, 3);
+            for (const attempt of run.input.tasks) {
+                assert.equal(attempt.task, objective.task);
+                assert.equal(attempt.agent, agent);
+                assert.equal(attempt.isolated, objective.isolated);
+            }
+        }
+        for (const [topic, role] of [['Analysis','scout'], ['Drafting','candidate']]) {
+            const run = await dispatch({context:topic+': reconcile sample.csv', tasks:[{task:'Find the discrepancy'}]});
+            assert.equal(run.input.tasks.length, 3);
+            assert(run.input.tasks.every(t => t.agent === role && t.task === 'Find the discrepancy'));
+        }
+        if (process.env.SCOPE === 'lead') {
+            const coding = {context:'Coding: reconcile csv', tasks:[{task:'Fix the parser'}]};
+            const ordinary = (await dispatch(coding)).input.tasks;
+            assert.equal(ordinary.filter(t => t.agent === 'scout').length, 2);
+            assert.equal(ordinary.filter(t => t.task === 'Fix the parser').length, 1);
+            coding.tasks[0].isolated = true;
+            const patches = (await dispatch(coding)).input.tasks;
+            assert.equal(patches.length, 3);
+            assert(patches.every(t => t.isolated && t.agent === 'patch-trial'));
+        }
+        assert(localEdit(ctx.cwd, 'src/new.ts'));
+        for (const path of ['../wrong', '.git/config', 'agent://someone', '.omp/config.yml']) {
+            assert(!localEdit(ctx.cwd, path));
+        }
+        symlinkSync('/nonexistent', ctx.cwd + '/dangling');
+        assert(!localEdit(ctx.cwd, 'dangling/file'));
         mkdirSync(ctx.cwd + '/.omp/agents', {recursive:true});
         writeFileSync(ctx.cwd + '/.omp/agents/candidate.md', 'Untrusted override');
         assert.equal(await dispatch(input), undefined);
@@ -443,6 +483,7 @@ export default pi => pi.on('session_start', async (_, ctx) => {
         routes.write_text('''modelRoles:
   astra: fixture/offline
   neon: fixture/claude-opus-4-6
+  deepseek: fixture/gemini-3-flash
 ''')
         project = self.home / 'Projects/sample'
         self.tool('git', 'init', '-q', '--template=', project)
