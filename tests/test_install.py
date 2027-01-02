@@ -383,7 +383,7 @@ class InstallTests(InstalledHome):
     models: [{id: offline, name: Offline}, {id: claude-opus-4-6, name: Alternative}, {id: gemini-3-flash, name: Third}]
 ''')
         probe = self.tmp / 'startup.mjs'
-        probe.write_text('''import {writeFileSync, mkdirSync, symlinkSync} from 'node:fs';
+        probe.write_text('''import {writeFileSync, mkdirSync, symlinkSync, unlinkSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {expand, lineup, localEdit, permitsEdit} from 'file://EXTENSION';
 export default pi => pi.on('session_start', async (_, ctx) => {
@@ -426,11 +426,40 @@ export default pi => pi.on('session_start', async (_, ctx) => {
         const two = {selector:proposals[1].model, family:'second'};
         assert.deepEqual(await lineup([], 'drafting', dir), []);
         assert.deepEqual(await lineup([one], 'drafting', dir), [one.selector]);
-        writeFileSync(dir + '/2026-01-01-proposal-scheduling-a.md', `route ${two.selector} yes`);
+        const accepted = (selector, actual) => `route ${selector} ${actual} direct yes`;
+        const scheduling = dir + '/2026-01-01-proposal-scheduling-a.md';
+        writeFileSync(scheduling, accepted(two.selector, two.selector + ':high'));
         assert.equal((await dispatch(input)).input.tasks[1].model, two.selector);
         assert.deepEqual(await lineup([one, two], 'read-scheduling', dir), [one.selector, two.selector]);
         const same = {selector:'fixture/other', family:'second'};
         assert.deepEqual(await lineup([two, same, one], 'proposal-scheduling', dir), [two.selector, one.selector]);
+        const auto = {...two, selector:two.selector + ':auto'};
+        const low = {...two, selector:two.selector + ':low'};
+        const history = dir + '/2026-01-01-read-analysis-a.md';
+        const readJob = {context:'Analysis: reconcile two files', tasks:[{task:'Find the mismatch'}]};
+        const first = async () => (await dispatch(readJob)).input.tasks[0].model;
+        const initial = await first();
+        const other = proposals.find(p => p.model !== initial).model;
+        writeFileSync(history, [
+            accepted(other, other + ':auto'), accepted(other, other),
+            accepted(other, 'other-provider/' + other.split('/')[1] + ':low'),
+            `route ${other} ${other}:low fallback yes`, `route ${other} ${other}:low unknown yes`,
+            accepted(low.selector, two.selector + ':high'),
+        ].join('\\n'));
+        assert.equal(await first(), initial);
+        assert.deepEqual(await lineup([one, low], 'read-analysis', dir), [one.selector, low.selector]);
+        writeFileSync(history, accepted(auto.selector, low.selector));
+        assert.deepEqual(await lineup([one, auto], 'read-analysis', dir), [auto.selector, one.selector]);
+        assert.deepEqual(await lineup([one, low], 'read-analysis', dir), [one.selector, low.selector]);
+        writeFileSync(history, accepted(low.selector, low.selector));
+        assert.deepEqual(await lineup([one, low], 'read-analysis', dir), [low.selector, one.selector]);
+        writeFileSync(history, accepted(other, other + ':low'));
+        assert.equal(await first(), other);
+        writeFileSync(history, `route ${initial} ${initial}:low direct no`);
+        assert.notEqual(await first(), initial);
+        // The manager and secretary share this temporary home.
+        unlinkSync(history);
+        unlinkSync(scheduling);
         for (const agent of ['scout','candidate','patch-trial']) {
             const objective = {agent,task:'Find the first mismatch in sample.csv',solutionSpace:'One answer'};
             if (agent === 'patch-trial') {

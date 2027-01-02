@@ -84,7 +84,7 @@ flowchart LR
     L --> T
 ```
 
-The operator keeps its usual tools, integrations and `/prewalk` settings. OMP keeps usage in `omp stats`. Whoever assigned the work checks results and records private verdicts in `~/Research/`. Routing favors accepted work and samples less-tested models. A good suggestion doesn't count as a successful implementation.
+The operator keeps its usual tools, integrations and `/prewalk` settings. OMP keeps usage in `omp stats`. Whoever assigned the work checks results and records private verdicts in `~/Research/`. Routing favors accepted work and samples less-tested models. If automatic effort picks low, the leaderboard records low and the router gives credit to the automatic choice, not to a separate low-effort request. A good suggestion doesn't count as a successful implementation.
 
 What I care about is the cost of work I actually accept. A cheap model that needs three rounds of fixes isn't cheap:
 

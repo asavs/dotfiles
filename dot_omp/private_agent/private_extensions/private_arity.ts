@@ -9,8 +9,14 @@ const roles = ['astra', 'neon', 'deepseek', 'sol', 'opus', 'terra']
 const suffix = /:(?:off|minimal|low|medium|high|xhigh|auto)$/
 type Route = { selector: string; family: string }
 
-// Evidence is specific to both the task and the work done. A good proposal
-// isn't a successful patch. Unranked attempts have no routing row.
+// Credit the choice we can dispatch again, not a second vote for the
+// fixed effort that an automatic choice happened to use.
+function matchesRun(requested: string, actual: string) {
+  const effort = suffix.exec(actual)
+  if (!effort || effort[0] === ':auto') return false
+  const model = actual.slice(0, effort.index)
+  return requested === actual || requested === model || requested === `${model}:auto`
+}
 export async function lineup(routes: Route[], kind: string, dir: string, count = 2) {
   const scores = new Map(routes.map(({ selector }) => [selector, { yes: 0, n: 0 }]))
   const files = await readdir(dir, { withFileTypes: true }).catch(e => {
@@ -22,9 +28,10 @@ export async function lineup(routes: Route[], kind: string, dir: string, count =
   for (const file of recent) {
     const seen = new Set<string>()
     for (const row of (await readFile(join(dir, file), 'utf8')).split('\n')) {
-      const [tag, selector, verdict] = row.trim().split(/\s+/)
+      const [tag, selector, actual, status, verdict, extra] = row.trim().split(/\s+/)
+      if (tag !== 'route' || status !== 'direct' || extra || (verdict !== 'yes' && verdict !== 'no')) continue
       const score = scores.get(selector)
-      if (tag !== 'route' || !score || seen.has(selector) || !['yes', 'no'].includes(verdict)) continue
+      if (!score || seen.has(selector) || !matchesRun(selector, actual)) continue
       seen.add(selector)
       score.n++
       if (verdict === 'yes') score.yes++
