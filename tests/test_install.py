@@ -385,7 +385,7 @@ class InstallTests(InstalledHome):
         probe = self.tmp / 'startup.mjs'
         probe.write_text('''import {writeFileSync, mkdirSync, symlinkSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {expand, lineup, localEdit} from 'file://EXTENSION';
+import {expand, lineup, localEdit, permitsEdit} from 'file://EXTENSION';
 export default pi => pi.on('session_start', async (_, ctx) => {
   try {
     const task = pi.getAllTools().find(tool => tool.name === 'task');
@@ -395,6 +395,11 @@ export default pi => pi.on('session_start', async (_, ctx) => {
     const result = await dispatch(input);
     if (process.env.SCOPE === 'project') {
         assert.equal(result, undefined);
+    } else if (process.env.SCOPE === 'lead_apply') {
+        for (const agent of ['task', 'patch-trial']) {
+            const run = await dispatch({context:'Coding: fix the parser', tasks:[{agent, task:'Fix it', isolated:true}]});
+            assert.equal(run.block, true);
+        }
     } else {
         const batch = result.input;
         assert.equal(batch.tasks.length, 3);
@@ -461,6 +466,12 @@ export default pi => pi.on('session_start', async (_, ctx) => {
             assert(patches.every(t => t.isolated && t.agent === 'patch-trial'));
         }
         assert(localEdit(ctx.cwd, 'src/new.ts'));
+        assert(permitsEdit(pi, ctx.cwd, {path:'[src/new.ts#0123]'}));
+        assert(permitsEdit(pi, ctx.cwd, {paths:['src/a.ts','src/b.ts']}));
+        assert(!permitsEdit(pi, ctx.cwd, {path:'[../wrong#0123]'}));
+        assert(!permitsEdit(pi, ctx.cwd, {paths:['src/a.ts','../wrong']}));
+        assert(!permitsEdit(pi, ctx.cwd, {paths:['src/a.ts'], input:'MV ../wrong'}));
+        assert(!permitsEdit(pi, ctx.cwd, {input:'no normalized targets'}));
         for (const path of ['../wrong', '.git/config', 'agent://someone', '.omp/config.yml']) {
             assert(!localEdit(ctx.cwd, path));
         }
@@ -488,12 +499,16 @@ export default pi => pi.on('session_start', async (_, ctx) => {
         project = self.home / 'Projects/sample'
         self.tool('git', 'init', '-q', '--template=', project)
         (project / 'AGENTS.md').write_text('Checkout-specific instructions.\n')
+        auto_apply = self.tmp / 'apply.yml'
+        auto_apply.write_text('task: {isolation: {enabled: true, apply: true}}')
         for scope, cwd, default in [('home', self.home, '@opus, @slow'), ('project', project, '@slow'),
-                                    ('lead', project, '@neon, @slow')]:
+                                    ('lead_apply', project, '@neon, @slow'), ('lead', project, '@neon, @slow')]:
             with self.subTest(scope=scope):
-                lead = scope == 'lead'
+                lead = scope.startswith('lead')
                 overlay = {'home': ['--config', self.home / '.omp/config.yml'],
-                           'lead': ['--config', self.home / '.omp/lead.yml']}.get(scope, [])
+                           'lead': ['--config', self.home / '.omp/lead.yml']}.get('lead' if lead else scope, [])
+                if scope == 'lead_apply':
+                    overlay += ['--config', auto_apply]
                 config = json.loads(self.tool('omp', 'config', 'list', '--json', *overlay, cwd=cwd))
                 self.assertEqual(config['modelRoles']['value']['default'], default)
                 self.assertEqual(config['tools.approvalMode']['value'], 'yolo')
@@ -503,7 +518,7 @@ export default pi => pi.on('session_start', async (_, ctx) => {
                 self.assertEqual(config['memory.backend']['value'], 'off' if scope == 'project' else 'local')
                 self.assertEqual(config['autolearn.enabled']['value'], scope != 'project')
                 if lead:
-                    self.assertFalse(config['task.isolation.apply']['value'])
+                    self.assertEqual(config['task.isolation.apply']['value'], scope == 'lead_apply')
                     overlay += ['--append-system-prompt', self.home / '.omp/lead.md']
                 report = self.tmp / f'{scope}.json'
                 # EOF on RPC stdin: inspect startup only, never submit a prompt.

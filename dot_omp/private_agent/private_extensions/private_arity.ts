@@ -62,6 +62,20 @@ export function localEdit(cwd: string, path: string) {
   return true
 }
 
+// OMP supplies all normalized edit paths at the final gate, except the
+// destination of a hashline move. Don't authorize a move from its source alone.
+export function permitsEdit(pi: ExtensionAPI, cwd: string, input: unknown) {
+  if (!input || typeof input !== 'object') return false
+  const raw = 'input' in input ? input.input : '_input' in input ? input._input : undefined
+  if (typeof raw === 'string' && /^\s*MV\s/m.test(raw)) return false
+  const paths = 'paths' in input ? input.paths : 'path' in input ? [input.path] : []
+  return Array.isArray(paths) && paths.length > 0 && paths.every(path => {
+    if (typeof path !== 'string') return false
+    const target = pi.pi.unwrapHashlineHeaderPath(path.trim())
+    return !target.startsWith('@') && localEdit(cwd, target)
+  })
+}
+
 export default function arity(pi: ExtensionAPI) {
   // Keep only routing metadata. Preflight sees the same exact pins as the
   // approval UI. Never switch providers or invent a selector after approval.
@@ -99,11 +113,8 @@ export default function arity(pi: ExtensionAPI) {
       if (input && typeof input === 'object' && (!('path' in input) ||
           typeof input.path === 'string' && !input.path.includes('://'))) return
     }
-    if (trial && (event.toolName === 'edit' || event.toolName === 'write')) {
-      const input = event.input as {paths?: string[]; path?: string}
-      const paths = input.paths ?? [input.path ?? '']
-      if (paths.length && paths.every(p => localEdit(ctx.cwd, p))) return
-    }
+    if (trial && (event.toolName === 'edit' || event.toolName === 'write') &&
+        permitsEdit(pi, ctx.cwd, event.input)) return
     return {block: true, reason: 'Trial workers may inspect files and edit only their own isolated patch.'}
   })
 }
@@ -119,7 +130,10 @@ export async function expand(pi: ExtensionAPI, event: ToolCallEvent, ctx: Extens
   const task = pi.getAllTools().find(tool => tool.name === 'task')
   const prompt = ctx.getSystemPrompt()
   const manager = prompt.some(p => p.includes('<!-- donna:manager -->'))
-  const retained = task?.description.includes('changes retained, not applied.')
+  // Native task advertises this exact capability only when effective isolation
+  // is enabled, apply is false and the host is not in plan mode.
+  const retained = task?.description.includes('- `isolated`: worktree; changes retained, not applied.') &&
+    existsSync(join(ctx.cwd, '.git'))
   if (input.tasks?.some(t => t.agent === 'patch-trial' && (!manager || !retained || t.isolated !== true)))
     return {block:true, reason:'Patch trials require a manager and non-applying isolation.'}
   if (event.masked || !item || input.tasks?.length !== 1 || item.model || item.steps || item.tools || item.outputSchema || !item.task) return
