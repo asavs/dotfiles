@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { existsSync, lstatSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from '@oh-my-pi/pi-coding-agent'
 
@@ -84,8 +84,10 @@ export function permitsEdit(pi: ExtensionAPI, cwd: string, input: unknown) {
 }
 
 export default function arity(pi: ExtensionAPI) {
+  const preference = join(homedir(), '.omp', 'arity')
   pi.registerFlag('arity', {
-    type: 'string', default: '1',
+    type: 'string',
+    default: lstatSync(preference, {throwIfNoEntry:false})?.isFile() ? readFileSync(preference, 'utf8').trim() : '1',
     description: 'Maximum independent attempts per Donna assignment (default: 1)',
   })
   // Keep only routing metadata. Preflight sees the same exact pins as the

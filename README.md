@@ -70,7 +70,7 @@ For example, `- [ ] Launch the photo journal #photo-journal #urgent due:2027-04-
 
 Talk through ideas and edit the board with Donna or a project manager. When you decide to do something, they give it to a worker. You can keep talking while it runs.
 
-**Arity** limits independent attempts per assignment. By default Donna sends one worker. One [research worker](dot_omp/private_agent/private_agents/private_research.md) can check many sources. Start OMP with `omp --arity 2` or `omp --arity 3` to have the [extension](dot_omp/private_agent/private_extensions/private_arity.ts) compare up to that many attempts in this session, subject to available models. Missing or invalid values mean one.
+**Arity** limits independent attempts per assignment. By default Donna sends one worker. One [research worker](dot_omp/private_agent/private_agents/private_research.md) can check many sources. To compare up to three attempts, put `3` in `~/.omp/arity` on the machine running Donna. The [extension](dot_omp/private_agent/private_extensions/private_arity.ts) reads this preference when a session starts, including in Tern and project managers. `omp --arity 2` overrides it for one session. Missing or invalid values mean one; available models limit the actual count.
 
 Each researcher checks sources independently. For a meeting only one worker opens your calendar and sends the authorized invitation; others get just the shared brief. Ordinary coding has one writer and optional readers. Only authorized coding trials use separate non-applying checkouts.
 

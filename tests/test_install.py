@@ -556,6 +556,13 @@ export default pi => {
         (project / 'AGENTS.md').write_text('Checkout-specific instructions.\n')
         auto_apply = self.tmp / 'apply.yml'
         auto_apply.write_text('task: {isolation: {enabled: true, apply: true}}')
+        # Only the auto-discovered extension can claim this flag. No probe or
+        # provider call: OMP rejects unknown CLI options before RPC startup.
+        startup = ['--allow-home', '--mode', 'rpc', '--no-session', '--no-ui', '--no-title',
+                   '--no-lsp', '--no-pty', '--offline', '--no-skills', '--model', 'fixture/offline']
+        self.tool('omp', *startup, '--arity', '3')
+        self.tool('omp', *startup, '--no-extensions', '--arity', '3', expect=2)
+        preference = self.home / '.omp/arity'
         for scope, cwd, default, arity, expected in [
                 ('home', self.home, '@opus, @slow', None, 1),
                 ('home', self.home, '@opus, @slow', '3', 3),
@@ -563,7 +570,7 @@ export default pi => {
                 ('lead_apply', project, '@neon, @slow', '1', 1),
                 ('lead_apply', project, '@neon, @slow', '3', 3),
                 ('lead', project, '@neon, @slow', 'invalid', 1),
-                ('lead', project, '@neon, @slow', '2', 2),
+                ('lead', project, '@neon, @slow', None, 2),
                 ('lead', project, '@neon, @slow', '3', 3)]:
             with self.subTest(scope=scope, arity=arity):
                 lead = scope.startswith('lead')
@@ -583,11 +590,12 @@ export default pi => {
                     self.assertEqual(config['task.isolation.apply']['value'], scope == 'lead_apply')
                     overlay += ['--append-system-prompt', self.home / '.omp/lead.md']
                 report = self.tmp / f'{scope}-{arity}.json'
+                if lead:
+                    preference.write_text('2\n')
                 flags = ['--arity', arity] if arity is not None else []
                 # EOF on RPC stdin: inspect startup only, never submit a prompt.
-                self.tool('omp', '--allow-home', '--cwd', cwd, '--mode', 'rpc', '--no-session',
-                          '--no-ui', '--no-title', '--no-lsp', '--no-pty', '--offline', '--no-skills',
-                          '--no-extensions', '-e', probe, *flags, '--model', 'fixture/offline', *overlay, '--config', routes,
+                self.tool('omp', *startup, '--cwd', cwd,
+                          '--no-extensions', '-e', probe, *flags, *overlay, '--config', routes,
                           cwd=cwd, REPORT=str(report), SCOPE=scope, EXPECTED=str(expected))
                 data = json.loads(report.read_text())
                 self.assertNotIn('error', data)
