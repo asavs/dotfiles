@@ -1,6 +1,6 @@
 # dotfiles
 
-This is my approach to a human-friendly computer experience. Idiomatic use of Unix and harness fundamentals like directories and `AGENTS.md` separates a secretary agent and per-project managers, all encouraged to spawn competing subagents.
+This is my approach to a human-friendly computer experience. Donna and project managers use directories and `AGENTS.md` to separate their work. They delegate to background workers so you can keep talking.
 
 ```text
 ~/
@@ -70,14 +70,16 @@ For example, `- [ ] Launch the photo journal #photo-journal #urgent due:2027-04-
 
 Talk through ideas and edit the board with Donna or a project manager. When you decide to do something, they give it to a worker. You can keep talking while it runs.
 
-**Arity** is how many independent attempts OMP makes at one objective. The [task extension](dot_omp/private_agent/private_extensions/private_arity.ts) selects up to three models. For an investigation each reads the files. For a draft each writes a complete answer. For an authorized coding trial each works in a separate checkout, and no patch is applied automatically. For a meeting only one worker opens your calendar and sends the authorized invitation; the others get just the shared brief.
+**Arity** limits independent attempts per assignment. By default Donna sends one worker. One [research worker](dot_omp/private_agent/private_agents/private_research.md) can check many sources. Start OMP with `omp --arity 2` or `omp --arity 3` to have the [extension](dot_omp/private_agent/private_extensions/private_arity.ts) compare up to that many attempts in this session, subject to available models. Missing or invalid values mean one.
+
+Each researcher checks sources independently. For a meeting only one worker opens your calendar and sends the authorized invitation; others get just the shared brief. Ordinary coding has one writer and optional readers. Only authorized coding trials use separate non-applying checkouts.
 
 ```mermaid
 flowchart LR
     U[You] <--> D[Donna or manager]
     D -->|One assignment| T[OMP task]
-    T -->|Independent work| W[Up to three results]
-    T -->|Shared account| A[One operator plus proposals]
+    T -->|Independent work| W[One or more attempts]
+    T -->|Shared account| A[One operator, optional proposals]
     W & A --> V[Verify results]
     V --> D
     V -->|Private verdict| L[(Track record)]
@@ -92,7 +94,7 @@ $$
 \text{cost of accepted work} = \frac{\text{planning} + \text{doing} + \text{reviewing} + \text{fixing} + \text{escalating}}{\text{results accepted}}
 $$
 
-Existing model access and spending limits still apply. Private briefs, explicit model choices and existing batches keep their native behavior. [Multi-source research](dot_omp/private_agent/private_agents/private_research.md) already compares two researchers. Coding trials require non-applying isolation and an approved budget. Run identical checks on the patches before accepting one.
+Existing model access and spending limits still apply. Private briefs, explicit model choices and existing batches keep their native behavior. Coding trials require non-applying isolation and an approved budget. Run identical checks on the patches before accepting one.
 
 ### Where it runs
 

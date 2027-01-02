@@ -11,7 +11,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKERS = ('advised', 'candidate', 'patch-trial', 'research', 'researcher')
+WORKERS = ('advised', 'candidate', 'patch-trial', 'research')
 REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'scripts', 'tests'}
 BIN_FILES = {'.local/bin/lead', '.local/bin/backup-workspace', '.local/bin/harden-vm-memory'}
 FILES = {
@@ -385,22 +385,51 @@ class InstallTests(InstalledHome):
         probe = self.tmp / 'startup.mjs'
         probe.write_text('''import {writeFileSync, mkdirSync, symlinkSync, unlinkSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {expand, lineup, localEdit, permitsEdit} from 'file://EXTENSION';
-export default pi => pi.on('session_start', async (_, ctx) => {
+import arity, {expand, lineup, localEdit, permitsEdit} from 'file://EXTENSION';
+export default pi => {
+  // OMP scopes flag values to their registering extension.
+  arity(pi);
+  pi.on('session_start', async (_, ctx) => {
   try {
     const task = pi.getAllTools().find(tool => tool.name === 'task');
     const item = {name:'Operator', task:'Use the assigned private tab', solutionSpace:'Plan a meeting'};
     const input = {context:'Scheduling: Find a time in UTC.', tasks:[item]};
     const dispatch = (params, extra = {}) => expand(pi, {toolName:'task', input:params, ...extra}, ctx);
     const result = await dispatch(input);
-    if (process.env.SCOPE === 'project') {
-        assert.equal(result, undefined);
-    } else if (process.env.SCOPE === 'lead_apply') {
+    const web = {context:'Analysis: compare public sources', tasks:[{agent:'research', task:'Check the evidence'}]};
+    const coding = {context:'Coding: repair the parser', tasks:[{task:'Fix the parser'}]};
+    const count = Number(process.env.EXPECTED);
+    if (process.env.SCOPE === 'lead_apply') {
         for (const agent of ['task', 'patch-trial']) {
             const run = await dispatch({context:'Coding: fix the parser', tasks:[{agent, task:'Fix it', isolated:true}]});
             assert.equal(run.block, true);
         }
+    }
+    if (count === 1) {
+        for (const topic of ['Analysis','Scheduling','Drafting','General','Coding','Troubleshooting']) {
+            assert.equal(await dispatch({...input, context:topic + ': do the work'}), undefined);
+        }
+        assert.equal(await dispatch(web), undefined);
+        assert.equal(await dispatch(coding), undefined);
+        assert.equal((await dispatch({...coding, tasks:[{agent:'patch-trial',task:'Fix it'}]})).block, true);
+    } else if (process.env.SCOPE === 'project') {
+        assert.equal(result, undefined);
+        assert.equal(await dispatch(web), undefined);
     } else {
+        const reports = (await dispatch(web)).input.tasks;
+        assert.equal(reports.length, count);
+        assert.equal(new Set(reports.map(t => t.model)).size, count);
+        assert(reports.every(t => t.agent === 'research' && t.task === web.tasks[0].task));
+        assert.equal(await dispatch({...web, tasks:reports}), undefined);
+        assert.equal(await dispatch({...web, context:'Private question'}), undefined);
+        assert.equal(result.input.tasks.filter(t => t.agent === 'candidate').length, count - 1);
+        assert.deepEqual(result.input.tasks[0], item);
+        const changes = (await dispatch(coding)).input.tasks;
+        assert.equal(changes.length, count);
+        assert.deepEqual(changes[0], coding.tasks[0]);
+        assert(changes.slice(1).every(t => t.agent === (process.env.SCOPE === 'home' ? 'candidate' : 'scout')));
+    }
+    if (count === 3 && ['home','lead'].includes(process.env.SCOPE)) {
         const batch = result.input;
         assert.equal(batch.tasks.length, 3);
         assert.deepEqual(batch.tasks[0], item);
@@ -412,7 +441,7 @@ export default pi => pi.on('session_start', async (_, ctx) => {
             assert(!JSON.stringify(choice).includes('private tab'));
         }
         assert.equal(new Set(proposals.map(t => t.model)).size, 2);
-        for (const variant of [{agent:'research'}, {model:'fixture/offline'}, {isolated:true}]) {
+        for (const variant of [{agent:'advised'}, {model:'fixture/offline'}, {isolated:true}]) {
             assert.equal(await dispatch({...input, tasks:[{...item, ...variant}]}), undefined);
         }
         assert.equal(await dispatch({...input, context:'Private account details'}), undefined);
@@ -485,10 +514,6 @@ export default pi => pi.on('session_start', async (_, ctx) => {
             assert(run.input.tasks.every(t => t.agent === role && t.task === 'Find the discrepancy'));
         }
         if (process.env.SCOPE === 'lead') {
-            const coding = {context:'Coding: reconcile csv', tasks:[{task:'Fix the parser'}]};
-            const ordinary = (await dispatch(coding)).input.tasks;
-            assert.equal(ordinary.filter(t => t.agent === 'scout').length, 2);
-            assert.equal(ordinary.filter(t => t.task === 'Fix the parser').length, 1);
             coding.tasks[0].isolated = true;
             const patches = (await dispatch(coding)).input.tasks;
             assert.equal(patches.length, 3);
@@ -517,7 +542,8 @@ export default pi => pi.on('session_start', async (_, ctx) => {
   } catch (error) {
     writeFileSync(process.env.REPORT, JSON.stringify({error: error.stack}));
   }
-});
+  });
+}
 '''.replace('EXTENSION', str(agent / 'extensions/arity.ts')))
         routes = self.tmp / 'routes.yml'
         routes.write_text('''modelRoles:
@@ -530,9 +556,16 @@ export default pi => pi.on('session_start', async (_, ctx) => {
         (project / 'AGENTS.md').write_text('Checkout-specific instructions.\n')
         auto_apply = self.tmp / 'apply.yml'
         auto_apply.write_text('task: {isolation: {enabled: true, apply: true}}')
-        for scope, cwd, default in [('home', self.home, '@opus, @slow'), ('project', project, '@slow'),
-                                    ('lead_apply', project, '@neon, @slow'), ('lead', project, '@neon, @slow')]:
-            with self.subTest(scope=scope):
+        for scope, cwd, default, arity, expected in [
+                ('home', self.home, '@opus, @slow', None, 1),
+                ('home', self.home, '@opus, @slow', '3', 3),
+                ('project', project, '@slow', '3', 3),
+                ('lead_apply', project, '@neon, @slow', '1', 1),
+                ('lead_apply', project, '@neon, @slow', '3', 3),
+                ('lead', project, '@neon, @slow', 'invalid', 1),
+                ('lead', project, '@neon, @slow', '2', 2),
+                ('lead', project, '@neon, @slow', '3', 3)]:
+            with self.subTest(scope=scope, arity=arity):
                 lead = scope.startswith('lead')
                 overlay = {'home': ['--config', self.home / '.omp/config.yml'],
                            'lead': ['--config', self.home / '.omp/lead.yml']}.get('lead' if lead else scope, [])
@@ -549,12 +582,13 @@ export default pi => pi.on('session_start', async (_, ctx) => {
                 if lead:
                     self.assertEqual(config['task.isolation.apply']['value'], scope == 'lead_apply')
                     overlay += ['--append-system-prompt', self.home / '.omp/lead.md']
-                report = self.tmp / f'{scope}.json'
+                report = self.tmp / f'{scope}-{arity}.json'
+                flags = ['--arity', arity] if arity is not None else []
                 # EOF on RPC stdin: inspect startup only, never submit a prompt.
                 self.tool('omp', '--allow-home', '--cwd', cwd, '--mode', 'rpc', '--no-session',
                           '--no-ui', '--no-title', '--no-lsp', '--no-pty', '--offline', '--no-skills',
-                          '-e', probe, '--model', 'fixture/offline', *overlay, '--config', routes,
-                          cwd=cwd, REPORT=str(report), SCOPE=scope)
+                          '--no-extensions', '-e', probe, *flags, '--model', 'fixture/offline', *overlay, '--config', routes,
+                          cwd=cwd, REPORT=str(report), SCOPE=scope, EXPECTED=str(expected))
                 data = json.loads(report.read_text())
                 self.assertNotIn('error', data)
                 self.assertEqual(data['cwd'], str(cwd))

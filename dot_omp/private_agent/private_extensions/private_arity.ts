@@ -44,7 +44,7 @@ export async function lineup(routes: Route[], kind: string, dir: string, count =
   const selected: string[] = []
   const families = new Set<string>()
   while (pool.length && selected.length < count) {
-    if (selected.length === count - 1) pool.sort((a, b) => a.n - b.n || b.rate - a.rate)
+    if (count > 1 && selected.length === count - 1) pool.sort((a, b) => a.n - b.n || b.rate - a.rate)
     const next = pool.findIndex(r => !families.has(r.family))
     const [r] = pool.splice(Math.max(0, next), 1)
     families.add(r.family)
@@ -84,6 +84,10 @@ export function permitsEdit(pi: ExtensionAPI, cwd: string, input: unknown) {
 }
 
 export default function arity(pi: ExtensionAPI) {
+  pi.registerFlag('arity', {
+    type: 'string', default: '1',
+    description: 'Maximum independent attempts per Donna assignment (default: 1)',
+  })
   // Keep only routing metadata. Preflight sees the same exact pins as the
   // approval UI. Never switch providers or invent a selector after approval.
   const pending = new Map<string, Map<number, {agent: string; model: string}>>()
@@ -134,15 +138,21 @@ export async function expand(pi: ExtensionAPI, event: ToolCallEvent, ctx: Extens
     if (input.tasks?.some(t => t.agent === 'patch-trial')) return {block:true, reason:'Only a manager may start a patch trial.'}
     return
   }
+  const raw = pi.getFlag('arity')
+  const count = typeof raw === 'string' && /^[1-9]\d*$/.test(raw) ? Number(raw) : 1
+  const parallel = Number.isSafeInteger(count) && count > 1
+  const trial = input.tasks?.some(t => t.agent === 'patch-trial')
+  if (!parallel && !trial && !item?.isolated) return
   const task = pi.getAllTools().find(tool => tool.name === 'task')
   const prompt = ctx.getSystemPrompt()
   const manager = prompt.some(p => p.includes('<!-- donna:manager -->'))
-  // Native task advertises this exact capability only when effective isolation
-  // is enabled, apply is false and the host is not in plan mode.
-  const retained = task?.description.includes('- `isolated`: worktree; changes retained, not applied.') &&
+  // Check explicit trials even when automatic comparison is off.
+  const retained = (trial || item?.isolated) && manager &&
+    task?.description.includes('- `isolated`: worktree; changes retained, not applied.') &&
     existsSync(join(ctx.cwd, '.git'))
-  if (input.tasks?.some(t => t.agent === 'patch-trial' && (!manager || !retained || t.isolated !== true)))
-    return {block:true, reason:'Patch trials require a manager and non-applying isolation.'}
+  if (trial && (!retained || input.tasks?.some(t => t.agent === 'patch-trial' && t.isolated !== true) ||
+      existsSync(join(ctx.cwd, '.omp/agents/patch-trial.md'))))
+    return {block:true, reason:'Patch trials require a manager, the restricted worker and non-applying isolation.'}
   if (event.masked || !item || input.tasks?.length !== 1 || item.model || item.steps || item.tools || item.outputSchema || !item.task) return
   if (!manager && !([homedir(), join(homedir(), 'Projects')].includes(ctx.cwd) &&
       prompt.some(p => p.includes('<!-- donna:secretary -->')))) return
@@ -152,13 +162,14 @@ export async function expand(pi: ExtensionAPI, event: ToolCallEvent, ctx: Extens
   // Isolation is the native signal for an authorized implementation trial.
   // Never infer permission to edit three copies from a topic label alone.
   const patch = item.agent === 'patch-trial' || (ordinary && kind === 'coding' && item.isolated === true)
-  if (patch && (!manager || !retained)) return {block:true, reason:'No retained worktrees available.'}
-  if (item.isolated && !patch) return
+  if (patch && !retained) return {block:true, reason:'No retained worktrees available.'}
+  if (!parallel || (item.isolated && !patch)) return
+  const research = item.agent === 'research'
   const read = item.agent === 'scout' || (ordinary && kind === 'analysis')
   const draft = item.agent === 'candidate' || (ordinary && kind === 'drafting')
-  if (!patch && !read && !draft && !ordinary) return
+  if (!patch && !research && !read && !draft && !ordinary) return
   const inspect = read || (manager && ordinary && !patch && (kind === 'coding' || kind === 'troubleshooting'))
-  const agent = patch ? 'patch-trial' : inspect ? 'scout' : 'candidate'
+  const agent = patch ? 'patch-trial' : research ? 'research' : inspect ? 'scout' : 'candidate'
   if (!task?.description.includes('`' + agent + '`') || existsSync(join(ctx.cwd, `.omp/agents/${agent}.md`))) {
     if (patch) return {block:true, reason:'Restricted patch worker unavailable or shadowed.'}
     return
@@ -176,12 +187,14 @@ export async function expand(pi: ExtensionAPI, event: ToolCallEvent, ctx: Extens
     if (patch) return {block:true, reason:'No eligible patch models available.'}
     return
   }
-  const mode = patch ? 'patch' : read ? 'read' : draft ? 'answer' : inspect ? 'review' : 'proposal'
-  const compare = patch || read || draft
+  const mode = patch ? 'patch' : research ? 'research' : read ? 'read' : draft ? 'answer' : inspect ? 'review' : 'proposal'
+  const compare = patch || research || read || draft
+  if (compare && routes.length < 2) return
+  const slots = compare ? count : count - 1
   const operator = !compare && ctx.models.resolve('@task')
   const alternatives = operator ? routes.filter(r => r.family !== ctx.models.family(operator)) : routes
   const key = `${mode}-${kind}`
-  const selected = await lineup(alternatives.length >= 2 ? alternatives : routes, key, join(homedir(), 'Research', 'arity'), compare ? 3 : 2)
+  const selected = await lineup(alternatives.length >= slots ? alternatives : routes, key, join(homedir(), 'Research', 'arity'), slots)
   const id = randomUUID().replaceAll('-', '').slice(0, 12)
   const attempts = selected.map((model, i) => ({
     ...compare ? item : {

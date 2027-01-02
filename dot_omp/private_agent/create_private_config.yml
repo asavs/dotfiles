@@ -76,10 +76,10 @@ memory:
 autolearn:
   enabled: false
 task:
-  # Exact pins support research checks and direct comparisons without prewalk.
+  # Arity pins independent attempts without prewalk.
   perCallModel: "on"
   speculativeLaunch: false
-  maxRecursionDepth: 2 # research → researcher
+  maxRecursionDepth: 2
   agentModelOverrides:
     sonic: "@smol"
     security-reviewer: "@slow"
