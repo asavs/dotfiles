@@ -16,7 +16,7 @@ REPO_ONLY = {'.gitignore', 'README.md', 'LICENSE', 'scripts', 'tests'}
 BIN_FILES = {'.local/bin/lead', '.local/bin/backup-workspace', '.local/bin/harden-vm-memory'}
 FILES = {
     'AGENTS.md', *BIN_FILES, '.omp/config.yml', '.omp/lead.md', '.omp/lead.yml',
-    '.omp/agent/extensions/arity.ts',
+    '.omp/agent/extensions/arity.ts', '.omp/agent/extensions/compute.ts',
     '.omp/agent/config.yml', '.omp/agent/RULES.md', '.omp/shell.sh', '.bashrc',
     *(f'.omp/agent/agents/{name}.md' for name in WORKERS),
 }

@@ -102,6 +102,19 @@ Donna runs on your Mac or on a cloud computer, like a free Oracle ARM64 VM. The 
 
 This repo doesn't create the VM or connect your phone yet.
 
+An ordinary worker can use an existing computer when it needs something it can't do locally. No machines are enabled by default. To opt in, put an SSH alias, a **read-only** readiness check and the exact operations you permit in your private `~/.omp/inventory.yml`:
+
+```yaml
+machines:
+  builder:
+    capabilities: [linux, git]
+    probe: 'test "$(uname -s)" = Linux && command -v git >/dev/null'
+    operations:
+      game-revision: 'git -C ~/Projects/game rev-parse --verify HEAD'
+```
+
+The worker can ask `compute` for ready resources or request `game-revision` with the capabilities it needs. It supplies neither a host nor shell code. Use only trusted commands with non-sensitive output: they run as the SSH account, not in a sandbox. Discovery probes matching entries in inventory order. Execution stops at the first ready match, even if the operation fails or the connection drops. Check the remote outcome before retrying. Keep jobs short (one minute, 64 KiB per output stream). This doesn't grant SSH access, rent machines or control a desktop.
+
 ### Make it yours
 
 Tell Donna what gets in your way. For example, ask her to make finished terminal tasks take less space. She can use [chezmoi](https://www.chezmoi.io/) to keep the change and show you what it will replace.
