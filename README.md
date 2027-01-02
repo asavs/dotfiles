@@ -66,6 +66,8 @@ Donna keeps [your home board](create_private_TODO.md) in `~/TODO.md`. It shows p
 
 For example, `- [ ] Launch the photo journal #photo-journal #urgent due:2027-04-30`. `#urgent` means it needs attention now. The due date is the deadline. Use either, both or neither.
 
+A new board has setup cards for a Linux home base, Mac and Windows. Skip the ones you don’t use. Donna checks the apps you choose from the device that will do the work. She can keep a private map of your mail and calendars without importing your inbox. Chat imports are optional. Updates leave an existing board alone.
+
 ### How work gets done
 
 Talk through ideas and edit the board with Donna or a project manager. When you decide to do something, they give it to a worker. You can keep talking while it runs.
@@ -118,9 +120,9 @@ Models are smart. They just need a little direction and some guardrails to stay 
 
 ## Roadmap
 
-None of this is finished yet. It's also on the [starter board](create_private_TODO.md), under Later.
+These are automation goals, not prerequisites for using Donna. See the [starter board](create_private_TODO.md).
 
-1. **Set up the cloud computer for you.** The AI helps you make an account, starts a free Oracle or Google Cloud VM and installs everything on it.
+1. **Set up the cloud computer for you.** Donna checks what an Oracle Cloud or Google Cloud VM would cost, asks before creating it and verifies the installation.
 2. **Connect your devices.** Your phone, tablet and computer reach Donna out of the box.
 3. **Log in with your face.** When a website needs a password, Apple Passwords asks for Face ID on your phone or a fingerprint on your Mac. I ask for a trade, it scans my face, and it's done.
 4. **Measure routing quality.** Check whether selecting models from past results improves cost per accepted task compared with a fixed lineup.
